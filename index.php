@@ -13,6 +13,7 @@ const MINAS_COLS = 6;
 const MINAS_TOTAL = 6;
 const JUEGOS_VALIDOS = ['triqui', 'ahorcado', 'ppt', 'minas'];
 const MODOS_VALIDOS = ['decision', 'infinito', 'clasico', 'ia'];
+const DIFICULTADES_VALIDAS = ['normal', 'dificil'];
 
 const NOMBRES_JUEGO = [
     'triqui' => 'Triqui',
@@ -184,7 +185,7 @@ function limpiarApodo(string $raw): string {
 
 function limpiarJugadorId(string $raw): string {
     $limpio = strtolower(trim($raw));
-    return preg_match('/^[a-f0-9]{8,32}$/', $limpio) ? $limpio : '';
+    return preg_match('/^[a-f0-9]{16,32}$/', $limpio) ? $limpio : '';
 }
 
 function semanaActualKey(int $ts): string {
@@ -494,7 +495,7 @@ function calcularJugadaIA(array $tablero, string $dificultad): int {
     if (empty($libres)) {
         return -1;
     }
-    if ($dificultad === 'normal' && random_int(1, 100) <= 40) {
+    if ($dificultad === 'normal' && random_int(1, 100) <= 45) {
         return $libres[array_rand($libres)];
     }
 
@@ -685,7 +686,8 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
         'actualizado' => (int) ($sala['actualizado'] ?? $ahora),
         'juego' => $juegoActivo,
         'modo' => (string) ($sala['modo'] ?? 'decision'),
-        'dificultad' => (string) ($sala['dificultad'] ?? 'dificil'),
+        'dificultad' => in_array((string) ($sala['dificultad'] ?? 'dificil'), DIFICULTADES_VALIDAS, true)
+            ? (string) $sala['dificultad'] : 'dificil',
         'turno' => (string) ($sala['turno'] ?? 'X'),
         'puntos_x' => (int) ($sala['puntos_x'] ?? 0),
         'puntos_o' => (int) ($sala['puntos_o'] ?? 0),
@@ -843,6 +845,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'act' => max($ahora, (int) $sala['actualizado'] + 1),
                     'c' => $codigoSalaPost,
                 ]);
+                $pdo->commit();
+            } elseif ($accion === 'cambiar_dificultad') {
+                $nuevaDif = (string) ($_POST['dificultad'] ?? 'dificil');
+                if (!in_array($nuevaDif, DIFICULTADES_VALIDAS, true)) {
+                    throw new RuntimeException('Dificultad no válida.');
+                }
+                $pdo->prepare('UPDATE salas SET dificultad = :d, actualizado = :act WHERE codigo = :c')
+                    ->execute(['d' => $nuevaDif, 'act' => max($ahora, (int) $sala['actualizado'] + 1), 'c' => $codigoSalaPost]);
                 $pdo->commit();
             } elseif ($accion === 'jugar_triqui') {
                 if ($sala['ganador'] !== null || (int) $sala['empate'] === 1) {
@@ -1258,7 +1268,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($id1 === '') {
                     if ($id2 !== '' && $id2 === $uid) {
-                        throw new RuntimeException('Ya eres el Jugador 2 en este duelo.');
+                        throw new RuntimeException('Ya eres el Jugador 2 en este duelo; no puedes ocupar ambos puestos.');
                     }
                     $id1 = $uid;
                     $ap1 = $nombreActual !== '' ? $nombreActual : 'Jugador 1';
@@ -1323,15 +1333,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $rev[$idx] = true;
                         $duenos[$idx] = $turnoM;
                         $estadoM = 'perdio';
-                        $ganadorM = $nombreRival;
-                        $motivoM = "{$nombreTurno} detonó una mina. ¡Gana {$nombreRival}!";
                         $perdidasM++;
-                        if ($id2 !== '') {
+                        if ($id1 !== '' && $id2 !== '') {
+                            $ganadorM = $nombreRival;
+                            $motivoM = "{$nombreTurno} detonó una mina. ¡Gana {$nombreRival}!";
                             $ganadasM++;
                             sumarPuntosSemana($pdo, $nombreRival, PUNTOS_VICTORIA_MINAS);
                             [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'minas', $nombreRival);
+                            $hist = agregarHistorial($hist, "Minas: {$nombreTurno} pisó mina, ganó {$nombreRival}");
+                        } else {
+                            $ganadorM = 'Sin rival asignado';
+                            $motivoM = "{$nombreTurno} detonó una mina en solitario (sin rival J2 asignado).";
+                            $hist = agregarHistorial($hist, "Minas: {$nombreTurno} detonó una mina");
                         }
-                        $hist = agregarHistorial($hist, "Minas: {$nombreTurno} pisó mina, ganó {$nombreRival}");
                     } else {
                         $abiertas = expandirCerosMinas($grid, $rev, $ban, $duenos, $turnoM, $idx);
                         if ($turnoM === 'J1') $ac1 += $abiertas;
@@ -1343,8 +1357,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $ganadorM = $ac1 > $ac2 ? $n1 : ($ac2 > $ac1 ? $n2 : $nombreTurno);
                             $motivoM = "Tablero despejado. Ganó {$ganadorM} ({$n1}: {$ac1} seguras · {$n2}: {$ac2} seguras).";
                             $ganadasM++;
-                            sumarPuntosSemana($pdo, $ganadorM, PUNTOS_VICTORIA_MINAS);
-                            [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'minas', $ganadorM);
+                            if ($id1 !== '' && $id2 !== '') {
+                                sumarPuntosSemana($pdo, $ganadorM, PUNTOS_VICTORIA_MINAS);
+                                [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'minas', $ganadorM);
+                            }
                             $hist = agregarHistorial($hist, "Minas: tablero limpio, ganó {$ganadorM}");
                         } else {
                             $turnoM = $turnoM === 'J1' ? 'J2' : 'J1';
@@ -1508,12 +1524,12 @@ function formatearComparativaMensual(array $v): string {
   <title><?= $salaActual ? 'Sala ' . htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') . ' · Arena Multijugador' : 'Arena Multijugador' ?></title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --card: #121824;
-      --card-2: #182132;
-      --line: #26334a;
-      --txt: #eef3fb;
-      --muted: #95a4be;
+      --bg: #070b12;
+      --card: rgba(16, 23, 36, 0.92);
+      --card-2: rgba(24, 34, 52, 0.92);
+      --line: #283650;
+      --txt: #f1f5fb;
+      --muted: #98a8c4;
       --accent: #38bdf8;
       --accent-2: #22c55e;
       --gold: #f59e0b;
@@ -1525,12 +1541,15 @@ function formatearComparativaMensual(array $v): string {
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: radial-gradient(circle at top, #131d2e 0%, var(--bg) 60%);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 36%),
+        radial-gradient(circle at 85% 15%, rgba(245, 158, 11, 0.11), transparent 34%),
+        linear-gradient(180deg, #0b111c 0%, var(--bg) 100%);
       color: var(--txt);
       min-height: 100vh;
     }
     .wrap {
-      max-width: 1120px;
+      max-width: 1140px;
       margin: 0 auto;
       padding: 20px 16px 48px;
     }
@@ -1541,13 +1560,14 @@ function formatearComparativaMensual(array $v): string {
       justify-content: space-between;
       gap: 12px;
       padding: 14px 18px;
-      background: rgba(18, 24, 36, 0.92);
+      background: var(--card);
       border: 1px solid var(--line);
       border-radius: 16px;
       margin-bottom: 18px;
+      backdrop-filter: blur(8px);
     }
     .brand-title {
-      font-size: 1.15rem;
+      font-size: 1.18rem;
       font-weight: 800;
       letter-spacing: 0.3px;
     }
@@ -1555,20 +1575,20 @@ function formatearComparativaMensual(array $v): string {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.38);
       color: #bae6fd;
       padding: 6px 12px;
       border-radius: 999px;
       font-size: 0.85rem;
-      font-weight: 600;
+      font-weight: 700;
     }
     .vista-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.13);
+      border: 1px solid rgba(245, 158, 11, 0.36);
       color: #fde68a;
       padding: 6px 12px;
       border-radius: 999px;
@@ -1589,9 +1609,29 @@ function formatearComparativaMensual(array $v): string {
       border: 1px solid var(--line);
       border-radius: 18px;
       padding: 18px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
     }
     .card + .card { margin-top: 16px; }
+    .ad-box {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.10), rgba(56, 189, 248, 0.08));
+      border: 1px dashed rgba(245, 158, 11, 0.45);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-top: 16px;
+    }
+    .ad-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 999px;
+      padding: 2px 8px;
+      margin-bottom: 8px;
+    }
     h1, h2, h3 { margin: 0 0 10px; }
     .muted { color: var(--muted); font-size: 0.92rem; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -1612,6 +1652,10 @@ function formatearComparativaMensual(array $v): string {
       cursor: pointer;
       color: var(--txt);
       background: var(--card-2);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       transition: transform 0.08s ease, filter 0.15s ease, border-color 0.15s ease;
     }
     .btn:hover { filter: brightness(1.08); }
@@ -1826,9 +1870,7 @@ function formatearComparativaMensual(array $v): string {
   <header class="topbar">
     <div class="row">
       <span class="brand-title">Arena Multijugador</span>
-      <?php if ($mostrarInicio): ?>
-        <span class="creator-badge">Creador: Stiven Cano</span>
-      <?php endif; ?>
+      <span class="creator-badge">Creador: Stiven Cano</span>
       <span id="vistasMensualesBadge" class="vista-pill">Vistas: <?= htmlspecialchars(formatearComparativaMensual($vistasMensuales), ENT_QUOTES, 'UTF-8') ?></span>
     </div>
     <div class="row">
@@ -1877,23 +1919,37 @@ function formatearComparativaMensual(array $v): string {
           <input type="text" name="codigo_ingreso" class="input" maxlength="8" placeholder="Código (ej. A1B2C)" style="text-transform:uppercase;width:180px;" />
           <button type="submit" class="btn btn-ok">Entrar a sala</button>
         </form>
+
+        <div class="ad-box" aria-label="Espacio de publicidad">
+          <span class="ad-tag">Publicidad</span>
+          <h3 style="margin-bottom:4px;">Patrocina tu marca o reto en Arena Multijugador</h3>
+          <p class="muted" style="margin:0;">Comparte el código de tu sala con tus amigos o usa este espacio para promociones, torneos y dinámicas en vivo.</p>
+        </div>
       </section>
 
-      <aside class="card">
-        <h2>Ranking Semanal (Top 10)</h2>
-        <p class="muted">Puntos acumulados en la semana actual. Se conserva aunque cambies de juego o reinicies rondas.</p>
-        <?php if (empty($top10Semanal)): ?>
-          <p class="muted">Aún no hay victorias registradas esta semana.</p>
-        <?php else: ?>
-          <ul class="rank-list">
-            <?php foreach ($top10Semanal as $pos => $fila): ?>
-              <li class="rank-item">
-                <span><strong>#<?= $pos + 1 ?></strong> <?= htmlspecialchars((string) $fila['apodo'], ENT_QUOTES, 'UTF-8') ?></span>
-                <span><strong><?= (int) $fila['puntos'] ?> pts</strong> <span class="muted">(<?= (int) $fila['victorias'] ?> V)</span></span>
-              </li>
-            <?php endforeach; ?>
-          </ul>
-        <?php endif; ?>
+      <aside>
+        <div class="card">
+          <h2>Ranking Semanal (Top 10)</h2>
+          <p class="muted">Puntos acumulados en la semana actual. Se conserva aunque cambies de juego o reinicies rondas.</p>
+          <?php if (empty($top10Semanal)): ?>
+            <p class="muted">Aún no hay victorias registradas esta semana.</p>
+          <?php else: ?>
+            <ul class="rank-list">
+              <?php foreach ($top10Semanal as $pos => $fila): ?>
+                <li class="rank-item">
+                  <span><strong>#<?= $pos + 1 ?></strong> <?= htmlspecialchars((string) $fila['apodo'], ENT_QUOTES, 'UTF-8') ?></span>
+                  <span><strong><?= (int) $fila['puntos'] ?> pts</strong> <span class="muted">(<?= (int) $fila['victorias'] ?> V)</span></span>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+          <?php endif; ?>
+        </div>
+
+        <div class="ad-box" aria-label="Anuncio lateral">
+          <span class="ad-tag">Patrocinado</span>
+          <div style="font-weight:700;margin-bottom:4px;">Retos y torneos rápidos</div>
+          <p class="muted" style="margin:0;">Crea una sala en Triqui, Ahorcado, PPT o Buscaminas y compite por el Top 10 semanal.</p>
+        </div>
       </aside>
     </div>
   <?php else: ?>
@@ -1934,11 +1990,17 @@ function formatearComparativaMensual(array $v): string {
         <!-- PANEL TRIQUI -->
         <div id="panelTriqui" style="<?= $juegoActivo === 'triqui' ? '' : 'display:none;' ?>">
           <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-            <select id="selectModoTriqui" class="input" onchange="cambiarModoTriqui(this.value)">
-              <?php foreach (NOMBRES_MODO as $k => $nom): ?>
-                <option value="<?= $k ?>" <?= ($estadoInicial['modo'] ?? '') === $k ? 'selected' : '' ?>><?= htmlspecialchars($nom, ENT_QUOTES, 'UTF-8') ?></option>
-              <?php endforeach; ?>
-            </select>
+            <div class="row">
+              <select id="selectModoTriqui" class="input" onchange="cambiarModoTriqui(this.value)">
+                <?php foreach (NOMBRES_MODO as $k => $nom): ?>
+                  <option value="<?= $k ?>" <?= ($estadoInicial['modo'] ?? '') === $k ? 'selected' : '' ?>><?= htmlspecialchars($nom, ENT_QUOTES, 'UTF-8') ?></option>
+                <?php endforeach; ?>
+              </select>
+              <select id="selectDifTriqui" class="input" onchange="cambiarDificultadTriqui(this.value)">
+                <option value="dificil" <?= ($estadoInicial['dificultad'] ?? 'dificil') === 'dificil' ? 'selected' : '' ?>>IA: Difícil</option>
+                <option value="normal" <?= ($estadoInicial['dificultad'] ?? 'dificil') === 'normal' ? 'selected' : '' ?>>IA: Normal</option>
+              </select>
+            </div>
             <button type="button" class="btn btn-sec" onclick="enviarAccion('reiniciar_triqui', {})">Nueva ronda Triqui</button>
           </div>
           <div id="gridTriqui" class="triqui-grid">
@@ -2010,6 +2072,11 @@ function formatearComparativaMensual(array $v): string {
           <div id="turnoMinasTexto" class="muted" style="margin-bottom:6px;"></div>
           <div id="gridMinas" class="minas-grid"></div>
         </div>
+
+        <div class="ad-box" aria-label="Publicidad en sala">
+          <span class="ad-tag">Publicidad</span>
+          <p class="muted" style="margin:0;">Espacio promocional de la sala · Comparte el enlace de arriba para invitar a otro jugador.</p>
+        </div>
       </section>
 
       <aside>
@@ -2059,9 +2126,11 @@ function formatearComparativaMensual(array $v): string {
   const PTS_MINAS = <?= PUNTOS_VICTORIA_MINAS ?>;
   const MINAS_TOTAL_JS = <?= MINAS_TOTAL ?>;
 
-  const uidKey = 'jg_uid_' + (SALA_COD || 'global');
-  let miUid = localStorage.getItem(uidKey) || SERVER_UID;
-  localStorage.setItem(uidKey, miUid);
+  const uidEstableKey = 'jg_uid_estable';
+  const miUid = (localStorage.getItem(uidEstableKey) || SERVER_UID || '').trim();
+  if (miUid) {
+    localStorage.setItem(uidEstableKey, miUid);
+  }
 
   const apodoKey = 'apodo_jugador_arena';
   const inputApodo = document.getElementById('inputApodo');
@@ -2189,6 +2258,7 @@ function formatearComparativaMensual(array $v): string {
 
   window.cambiarJuegoSala = (j) => enviarAccion('cambiar_juego', { juego: j });
   window.cambiarModoTriqui = (m) => enviarAccion('cambiar_modo', { modo: m });
+  window.cambiarDificultadTriqui = (d) => enviarAccion('cambiar_dificultad', { dificultad: d });
   window.jugarTriqui = (celda) => enviarAccion('jugar_triqui', { celda });
   window.elegirPpt = (jugada) => enviarAccion('ppt_elegir', { jugada });
 
@@ -2247,6 +2317,7 @@ function formatearComparativaMensual(array $v): string {
     if (!data) return;
     const juego = data.juego || 'triqui';
     const modo = data.modo || 'decision';
+    const dif = data.dificultad || 'dificil';
 
     const tit = document.getElementById('tituloJuegoActivo');
     if (tit) tit.textContent = (NOMBRES_JUEGO[juego] || 'JUEGO').toUpperCase();
@@ -2256,6 +2327,9 @@ function formatearComparativaMensual(array $v): string {
 
     const selM = document.getElementById('selectModoTriqui');
     if (selM && document.activeElement !== selM) selM.value = modo;
+
+    const selD = document.getElementById('selectDifTriqui');
+    if (selD && document.activeElement !== selD) selD.value = dif;
 
     const subT = document.getElementById('subTurnoTriqui');
     if (subT) subT.style.display = juego === 'triqui' ? '' : 'none';
@@ -2372,12 +2446,17 @@ function formatearComparativaMensual(array $v): string {
       if (juego === 'ahorcado') {
         reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Quien adivine la palabra gana; si se agotan los intentos, gana quien propuso la palabra.</p>`;
       } else if (juego === 'ppt') {
-        reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Jugador 1 y Jugador 2 tienen puestos fijos. Piedra > Tijera, Tijera > Papel, Papel > Piedra.</p>`;
+        reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Jugador 1 y Jugador 2 tienen puestos fijos. Piedra vence a Tijera, Tijera vence a Papel, Papel vence a Piedra.</p>`;
       } else if (juego === 'minas') {
-        reglasBox.innerHTML = `<p class="muted"><strong>Buscaminas Duelo (+${PTS_MINAS} pts):</strong> Duelo por turnos. Si abres una mina pierdes la ronda y gana el rival; si despejas el tablero gana quien sume más casillas seguras.</p>`;
+        reglasBox.innerHTML = `<p class="muted"><strong>Buscaminas Duelo (+${PTS_MINAS} pts):</strong> Duelo por turnos entre J1 y J2. Si abres una mina pierde la ronda y gana el rival; si despejas el tablero gana quien sume más casillas seguras.</p>`;
       } else {
         reglasBox.innerHTML = `<p class="muted"><strong>${escapeHtml(NOMBRES_MODO[modo] || 'Modo')}:</strong> ${escapeHtml(REGLAS_MODO[modo] || '')}</p>`;
       }
+    }
+
+    const inpAp = document.getElementById('inputApuesta');
+    if (inpAp && document.activeElement !== inpAp && typeof data.apuesta === 'string') {
+      inpAp.value = data.apuesta;
     }
 
     const apDisp = document.getElementById('apuestaDisplay');
