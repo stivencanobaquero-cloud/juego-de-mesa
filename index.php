@@ -1,5 +1,4 @@
-
- <?php
+<?php
 declare(strict_types=1);
 
 date_default_timezone_set('America/Bogota');
@@ -7,8 +6,6 @@ date_default_timezone_set('America/Bogota');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('Expires: 0');
-
-require_once __DIR__ . '/publicidad.php';
 
 const VIDA_INFINITO_SEG = 15;
 const PUNTOS_VICTORIA_TRIQUI = 3;
@@ -37,7 +34,7 @@ const NOMBRES_MODO = [
 ];
 
 const REGLAS_MODO = [
-    'decision' => 'Alinea tres fichas iguales en fila, columna o diagonal. J1 y J2 alternan quién abre cada ronda sin perder su identidad ni sus puntos.',
+    'decision' => 'Alinea tres fichas iguales en fila, columna o diagonal. J1 y J2 alternan quién abre cada ronda.',
     'infinito' => 'Cada ficha dura 15 segundos en el tablero; si expira antes de cerrar línea, desaparece y libera la casilla.',
     'clasico' => 'Partida directa por turnos alternando salida entre J1 y J2 en cada nueva ronda.',
     'ia' => 'Duelo contra la IA: una ronda sales tú (J1) y en la siguiente abre la IA (J2) automáticamente.',
@@ -52,7 +49,7 @@ function abrirBaseDatos(): PDO {
         $dataDir = sys_get_temp_dir();
     }
 
-    $dbPath = rtrim($dataDir, '/\\') . '/arena_multijugador_v4.sqlite';
+    $dbPath = rtrim($dataDir, '/\\') . '/arena_multijugador_estable.sqlite';
     $pdo = new PDO('sqlite:' . $dbPath, null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -191,18 +188,6 @@ function obtenerJugadorId(): string {
     return $nuevo;
 }
 
-function obtenerIpCliente(): string {
-    $xff = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
-    if ($xff !== '') {
-        $partes = explode(',', $xff);
-        $primera = trim((string) ($partes[0] ?? ''));
-        if ($primera !== '') {
-            return $primera;
-        }
-    }
-    return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-}
-
 function limpiarApodo(string $raw): string {
     $limpio = preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
     $limpio = preg_replace('/[^\p{L}\p{N}_\- ]/u', '', $limpio) ?? '';
@@ -232,20 +217,14 @@ function mesAnteriorKey(int $ts): string {
 function registrarYConsultarVistasMensuales(PDO $pdo, string $uid, int $ahora): array {
     $mesAct = mesActualKey($ahora);
     $mesAnt = mesAnteriorKey($ahora);
-
     $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
-    $ip = obtenerIpCliente();
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
     $visitanteHash = hash('sha256', $uid . '|' . $ua . '|' . $ip);
 
-    $stmtIns = $pdo->prepare('
+    $pdo->prepare('
         INSERT OR IGNORE INTO visitas_mensuales (mes_key, visitante_hash, primera_vista)
         VALUES (:mes, :vh, :ts)
-    ');
-    $stmtIns->execute([
-        'mes' => $mesAct,
-        'vh' => $visitanteHash,
-        'ts' => $ahora,
-    ]);
+    ')->execute(['mes' => $mesAct, 'vh' => $visitanteHash, 'ts' => $ahora]);
 
     $stmtCnt = $pdo->prepare('SELECT COUNT(*) FROM visitas_mensuales WHERE mes_key = :mes');
     $stmtCnt->execute(['mes' => $mesAct]);
@@ -255,19 +234,8 @@ function registrarYConsultarVistasMensuales(PDO $pdo, string $uid, int $ahora): 
     $anterior = (int) $stmtCnt->fetchColumn();
 
     $diff = $actual - $anterior;
-    if ($anterior > 0) {
-        $pct = round(($diff / $anterior) * 100, 1);
-    } else {
-        $pct = $actual > 0 ? 100.0 : 0.0;
-    }
-
-    if ($diff > 0) {
-        $tendencia = 'subio';
-    } elseif ($diff < 0) {
-        $tendencia = 'bajo';
-    } else {
-        $tendencia = 'igual';
-    }
+    $pct = $anterior > 0 ? round(($diff / $anterior) * 100, 1) : ($actual > 0 ? 100.0 : 0.0);
+    $tendencia = $diff > 0 ? 'subio' : ($diff < 0 ? 'bajo' : 'igual');
 
     return [
         'mes_actual' => $mesAct,
@@ -280,21 +248,12 @@ function registrarYConsultarVistasMensuales(PDO $pdo, string $uid, int $ahora): 
     ];
 }
 
-function casillasVacias(): array {
-    return array_fill(0, 9, '');
-}
-
-function tiemposVacios(): array {
-    return array_fill(0, 9, 0);
-}
+function casillasVacias(): array { return array_fill(0, 9, ''); }
+function tiemposVacios(): array { return array_fill(0, 9, 0); }
 
 function actualizarRacha(string $juegoActual, string $quienActual, int $numActual, string $juego, string $ganador): array {
-    if ($ganador === '') {
-        return [$juego, '', 0];
-    }
-    if ($juegoActual === $juego && $quienActual === $ganador) {
-        return [$juego, $ganador, $numActual + 1];
-    }
+    if ($ganador === '') return [$juego, '', 0];
+    if ($juegoActual === $juego && $quienActual === $ganador) return [$juego, $ganador, $numActual + 1];
     return [$juego, $ganador, 1];
 }
 
@@ -305,9 +264,7 @@ function agregarHistorial(array $hist, string $texto): array {
 
 function sumarPuntosSemana(PDO $pdo, string $apodoRaw, int $puntos): void {
     $apodo = limpiarApodo($apodoRaw);
-    if ($apodo === '' || $puntos <= 0) {
-        return;
-    }
+    if ($apodo === '' || $puntos <= 0) return;
     $ahora = time();
     $semana = semanaActualKey($ahora);
     $norm = mb_strtolower($apodo, 'UTF-8');
@@ -363,9 +320,7 @@ function generarTableroMinas(): array {
                 $nr = $r + $dr;
                 $nc = $c + $dc;
                 if ($nr >= 0 && $nr < MINAS_FILAS && $nc >= 0 && $nc < MINAS_COLS) {
-                    if (isset($minas[$nr * MINAS_COLS + $nc])) {
-                        $cont++;
-                    }
+                    if (isset($minas[$nr * MINAS_COLS + $nc])) $cont++;
                 }
             }
         }
@@ -379,9 +334,7 @@ function expandirCerosMinas(array $grid, array &$reveladas, array $banderas, arr
     $abiertas = 0;
     while (!empty($cola)) {
         $idx = array_shift($cola);
-        if (!is_int($idx) || isset($reveladas[$idx]) || isset($banderas[$idx])) {
-            continue;
-        }
+        if (!is_int($idx) || isset($reveladas[$idx]) || isset($banderas[$idx])) continue;
         $reveladas[$idx] = true;
         $duenos[$idx] = $jugadorTurno;
         $abiertas++;
@@ -395,9 +348,7 @@ function expandirCerosMinas(array $grid, array &$reveladas, array $banderas, arr
                     $nc = $c + $dc;
                     if ($nr >= 0 && $nr < MINAS_FILAS && $nc >= 0 && $nc < MINAS_COLS) {
                         $ni = $nr * MINAS_COLS + $nc;
-                        if (!isset($reveladas[$ni]) && !isset($banderas[$ni])) {
-                            $cola[] = $ni;
-                        }
+                        if (!isset($reveladas[$ni]) && !isset($banderas[$ni])) $cola[] = $ni;
                     }
                 }
             }
@@ -414,11 +365,8 @@ function limpiarExpiradasInfinito(array &$marcas, array &$tiempos, array &$colaX
             $ficha = $marcas[$i];
             $marcas[$i] = '';
             $tiempos[$i] = 0;
-            if ($ficha === 'X') {
-                $colaX = array_values(array_filter($colaX, fn($v) => (int) $v !== $i));
-            } elseif ($ficha === 'O') {
-                $colaO = array_values(array_filter($colaO, fn($v) => (int) $v !== $i));
-            }
+            if ($ficha === 'X') $colaX = array_values(array_filter($colaX, fn($v) => (int) $v !== $i));
+            elseif ($ficha === 'O') $colaO = array_values(array_filter($colaO, fn($v) => (int) $v !== $i));
             $cambio = true;
         }
     }
@@ -481,12 +429,8 @@ function evaluarTablero(array $m): ?array {
 
 function minimax(array $tablero, int $prof, bool $esMax): int {
     $eval = evaluarTablero($tablero);
-    if ($eval !== null) {
-        return $eval['ganador'] === 'O' ? (10 - $prof) : ($prof - 10);
-    }
-    if (!in_array('', $tablero, true)) {
-        return 0;
-    }
+    if ($eval !== null) return $eval['ganador'] === 'O' ? (10 - $prof) : ($prof - 10);
+    if (!in_array('', $tablero, true)) return 0;
 
     if ($esMax) {
         $mejor = -100;
@@ -514,13 +458,9 @@ function minimax(array $tablero, int $prof, bool $esMax): int {
 function calcularJugadaIA(array $tablero, string $dificultad): int {
     $libres = [];
     for ($i = 0; $i < 9; $i++) {
-        if ($tablero[$i] === '') {
-            $libres[] = $i;
-        }
+        if ($tablero[$i] === '') $libres[] = $i;
     }
-    if (empty($libres)) {
-        return -1;
-    }
+    if (empty($libres)) return -1;
     if (count($libres) === 9) {
         $aperturas = [4, 0, 2, 6, 8];
         return $aperturas[array_rand($aperturas)];
@@ -634,12 +574,7 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
 
     $jxId = (string) ($sala['jugador_x_id'] ?? '');
     $joId = (string) ($sala['jugador_o_id'] ?? '');
-    $miRolTriqui = '';
-    if ($uidActual !== '' && $uidActual === $jxId) {
-        $miRolTriqui = 'J1';
-    } elseif ($uidActual !== '' && $uidActual === $joId) {
-        $miRolTriqui = 'J2';
-    }
+    $miRolTriqui = ($uidActual !== '' && $uidActual === $jxId) ? 'J1' : (($uidActual !== '' && $uidActual === $joId) ? 'J2' : '');
 
     $fichaJ1 = ($modoActivo === 'ia') ? 'X' : (((string) ($sala['triqui_ficha_j1'] ?? 'X')) === 'O' ? 'O' : 'X');
     $fichaJ2 = $fichaJ1 === 'X' ? 'O' : 'X';
@@ -655,13 +590,9 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
         $len = mb_strlen($ahPalabra, 'UTF-8');
         for ($i = 0; $i < $len; $i++) {
             $ch = mb_substr($ahPalabra, $i, 1, 'UTF-8');
-            if ($ch === ' ') {
-                $ahDisplay[] = ' ';
-            } elseif ($ahEstado === 'perdio' || $ahEstado === 'gano' || in_array($ch, $ahLetras, true)) {
-                $ahDisplay[] = $ch;
-            } else {
-                $ahDisplay[] = '_';
-            }
+            if ($ch === ' ') $ahDisplay[] = ' ';
+            elseif ($ahEstado === 'perdio' || $ahEstado === 'gano' || in_array($ch, $ahLetras, true)) $ahDisplay[] = $ch;
+            else $ahDisplay[] = '_';
         }
     }
 
@@ -681,16 +612,11 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
         $valInt = (int) $valM;
         $mostrarMina = ($minasEstado !== 'jugando' && $valInt === -1);
         $textoM = '';
-        if ($mostrarMina || ($esRev && $valInt === -1)) {
-            $textoM = '💣';
-        } elseif ($esRev && $valInt > 0) {
-            $textoM = (string) $valInt;
-        } elseif ($esRev && $valInt === 0) {
-            $textoM = '·';
-        } elseif ($esBan && !$esRev) {
-            $textoM = '🚩';
-        }
-        $duenoCelda = is_array($minasDuenos) ? (string) ($minasDuenos[$idxM] ?? '') : '';
+        if ($mostrarMina || ($esRev && $valInt === -1)) $textoM = '💣';
+        elseif ($esRev && $valInt > 0) $textoM = (string) $valInt;
+        elseif ($esRev && $valInt === 0) $textoM = '·';
+        elseif ($esBan && !$esRev) $textoM = '🚩';
+
         $celdasMinas[] = [
             'idx' => $idxM,
             'texto' => $textoM,
@@ -698,7 +624,7 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
             'revelada' => $esRev || $mostrarMina,
             'mina' => ($esRev && $valInt === -1) || $mostrarMina,
             'bandera' => $esBan && !$esRev,
-            'dueno' => $duenoCelda,
+            'dueno' => is_array($minasDuenos) ? (string) ($minasDuenos[$idxM] ?? '') : '',
             'disabled' => ($minasEstado !== 'jugando' || $esRev),
         ];
     }
@@ -713,21 +639,11 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
 
     $pptId1 = (string) ($sala['ppt_id1'] ?? '');
     $pptId2 = (string) ($sala['ppt_id2'] ?? '');
-    $miRolPpt = '';
-    if ($uidActual !== '' && $uidActual === $pptId1) {
-        $miRolPpt = 'J1';
-    } elseif ($uidActual !== '' && $uidActual === $pptId2) {
-        $miRolPpt = 'J2';
-    }
+    $miRolPpt = ($uidActual !== '' && $uidActual === $pptId1) ? 'J1' : (($uidActual !== '' && $uidActual === $pptId2) ? 'J2' : '');
 
     $minasId1 = (string) ($sala['minas_id1'] ?? '');
     $minasId2 = (string) ($sala['minas_id2'] ?? '');
-    $miRolMinas = '';
-    if ($uidActual !== '' && $uidActual === $minasId1) {
-        $miRolMinas = 'J1';
-    } elseif ($uidActual !== '' && $uidActual === $minasId2) {
-        $miRolMinas = 'J2';
-    }
+    $miRolMinas = ($uidActual !== '' && $uidActual === $minasId1) ? 'J1' : (($uidActual !== '' && $uidActual === $minasId2) ? 'J2' : '');
 
     return [
         'actualizado' => (int) ($sala['actualizado'] ?? $ahora),
@@ -837,14 +753,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($accion === 'entrar_codigo') {
             $codBuscado = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($_POST['codigo_ingreso'] ?? '')));
-            if ($codBuscado === '') {
-                throw new RuntimeException('Escribe un código de sala válido.');
-            }
+            if ($codBuscado === '') throw new RuntimeException('Escribe un código de sala válido.');
             $stmt = $pdo->prepare('SELECT codigo FROM salas WHERE codigo = :c');
             $stmt->execute(['c' => $codBuscado]);
-            if (!$stmt->fetch()) {
-                throw new RuntimeException('No existe una sala con ese código.');
-            }
+            if (!$stmt->fetch()) throw new RuntimeException('No existe una sala con ese código.');
             header('Location: ?sala=' . urlencode($codBuscado));
             exit;
         }
@@ -871,9 +783,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($accion === 'cambiar_juego') {
                 $nuevoJuego = (string) ($_POST['juego'] ?? 'triqui');
-                if (!in_array($nuevoJuego, JUEGOS_VALIDOS, true)) {
-                    throw new RuntimeException('Juego no válido.');
-                }
+                if (!in_array($nuevoJuego, JUEGOS_VALIDOS, true)) throw new RuntimeException('Juego no válido.');
                 $pdo->prepare('UPDATE salas SET juego = :j, actualizado = :act WHERE codigo = :c')
                     ->execute(['j' => $nuevoJuego, 'act' => max($ahora, (int) $sala['actualizado'] + 1), 'c' => $codigoSalaPost]);
                 $pdo->commit();
@@ -884,9 +794,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->commit();
             } elseif ($accion === 'cambiar_modo') {
                 $nuevoModo = (string) ($_POST['modo'] ?? 'decision');
-                if (!in_array($nuevoModo, MODOS_VALIDOS, true)) {
-                    throw new RuntimeException('Modo no válido.');
-                }
+                if (!in_array($nuevoModo, MODOS_VALIDOS, true)) throw new RuntimeException('Modo no válido.');
                 $pdo->prepare('
                     UPDATE salas
                     SET modo = :m, casillas = :cas, marcas = :mar, tiempos = :tie,
@@ -904,9 +812,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->commit();
             } elseif ($accion === 'cambiar_dificultad') {
                 $nuevaDif = (string) ($_POST['dificultad'] ?? 'dificil');
-                if (!in_array($nuevaDif, DIFICULTADES_VALIDAS, true)) {
-                    throw new RuntimeException('Dificultad no válida.');
-                }
+                if (!in_array($nuevaDif, DIFICULTADES_VALIDAS, true)) throw new RuntimeException('Dificultad no válida.');
                 $pdo->prepare('UPDATE salas SET dificultad = :d, actualizado = :act WHERE codigo = :c')
                     ->execute(['d' => $nuevaDif, 'act' => max($ahora, (int) $sala['actualizado'] + 1), 'c' => $codigoSalaPost]);
                 $pdo->commit();
@@ -915,9 +821,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('La ronda ya terminó. Inicia la siguiente ronda.');
                 }
                 $idx = (int) ($_POST['celda'] ?? -1);
-                if ($idx < 0 || $idx > 8) {
-                    throw new RuntimeException('Casilla inválida.');
-                }
+                if ($idx < 0 || $idx > 8) throw new RuntimeException('Casilla inválida.');
+
                 $casillas = json_decode($sala['casillas'] ?? '[]', true);
                 $marcas = json_decode($sala['marcas'] ?? '[]', true);
                 $tiempos = json_decode($sala['tiempos'] ?? '[]', true);
@@ -929,14 +834,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!is_array($colaX)) $colaX = [];
                 if (!is_array($colaO)) $colaO = [];
 
-                if ($marcas[$idx] !== '') {
-                    throw new RuntimeException('Esa casilla ya está ocupada.');
-                }
+                if ($marcas[$idx] !== '') throw new RuntimeException('Esa casilla ya está ocupada.');
 
                 $turnoRol = (string) ($sala['turno'] ?? 'J1');
-                if ($turnoRol !== 'J1' && $turnoRol !== 'J2') {
-                    $turnoRol = 'J1';
-                }
+                if ($turnoRol !== 'J1' && $turnoRol !== 'J2') $turnoRol = 'J1';
 
                 $j1Uid = (string) ($sala['jugador_x_id'] ?? '');
                 $j2Uid = (string) ($sala['jugador_o_id'] ?? '');
@@ -944,40 +845,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $apT2 = (string) ($sala['triqui_apodo2'] ?? '');
 
                 if ($modoAct === 'ia') {
-                    if ($turnoRol !== 'J1') {
-                        throw new RuntimeException('Espera el movimiento de la IA (J2).');
-                    }
-                    if ($j1Uid === '') {
-                        $j1Uid = $uid;
-                    } elseif ($j1Uid !== $uid) {
-                        throw new RuntimeException('Este duelo contra la IA pertenece a otro jugador (J1).');
-                    }
-                    if ($apodo !== '') {
-                        $apT1 = $apodo;
-                    }
+                    if ($turnoRol !== 'J1') throw new RuntimeException('Espera el turno de la IA (J2).');
+                    if ($j1Uid === '') $j1Uid = $uid;
+                    if ($apodo !== '') $apT1 = $apodo;
                     $fichaJ1 = 'X';
                 } else {
                     if ($turnoRol === 'J1') {
-                        if ($j1Uid === '') {
-                            if ($j2Uid !== '' && $j2Uid === $uid) {
-                                throw new RuntimeException('Ya eres J2; espera a que J1 haga su jugada.');
-                            }
-                            $j1Uid = $uid;
-                        } elseif ($j1Uid !== $uid) {
-                            $nom1 = $apT1 !== '' ? $apT1 : 'Jugador 1';
-                            throw new RuntimeException("Es el turno de {$nom1} (J1).");
-                        }
+                        if ($j1Uid === '') $j1Uid = $uid;
                         if ($apodo !== '') $apT1 = $apodo;
                     } else {
-                        if ($j2Uid === '') {
-                            if ($j1Uid !== '' && $j1Uid === $uid) {
-                                throw new RuntimeException('Ya eres J1; espera a que J2 haga su jugada.');
-                            }
-                            $j2Uid = $uid;
-                        } elseif ($j2Uid !== $uid) {
-                            $nom2 = $apT2 !== '' ? $apT2 : 'Jugador 2';
-                            throw new RuntimeException("Es el turno de {$nom2} (J2).");
-                        }
+                        if ($j2Uid === '') $j2Uid = $uid;
                         if ($apodo !== '') $apT2 = $apodo;
                     }
                     $fichaJ1 = (((string) ($sala['triqui_ficha_j1'] ?? 'X')) === 'O') ? 'O' : 'X';
@@ -989,11 +866,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $marcas[$idx] = $fichaActual;
                 $casillas[$idx] = $fichaActual;
                 $tiempos[$idx] = $ahora;
-                if ($fichaActual === 'X') {
-                    $colaX[] = $idx;
-                } else {
-                    $colaO[] = $idx;
-                }
+                if ($fichaActual === 'X') $colaX[] = $idx;
+                else $colaO[] = $idx;
 
                 $nombreJ1 = $apT1 !== '' ? $apT1 : 'Jugador 1';
                 $nombreJ2 = $modoAct === 'ia' ? 'IA' : ($apT2 !== '' ? $apT2 : 'Jugador 2');
@@ -1010,14 +884,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($eval !== null) {
                     $ganador = $turnoRol;
                     $nombreGan = ($ganador === 'J1') ? $nombreJ1 : $nombreJ2;
-                    if ($ganador === 'J1') {
-                        $ptsJ1 += PUNTOS_VICTORIA_TRIQUI;
-                    } else {
-                        $ptsJ2 += PUNTOS_VICTORIA_TRIQUI;
-                    }
-                    if ($modoAct !== 'ia') {
-                        sumarPuntosSemana($pdo, $nombreGan, PUNTOS_VICTORIA_TRIQUI);
-                    }
+                    if ($ganador === 'J1') $ptsJ1 += PUNTOS_VICTORIA_TRIQUI;
+                    else $ptsJ2 += PUNTOS_VICTORIA_TRIQUI;
+                    if ($modoAct !== 'ia') sumarPuntosSemana($pdo, $nombreGan, PUNTOS_VICTORIA_TRIQUI);
                     [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'triqui', $nombreGan);
                     $hist = agregarHistorial($hist, "Triqui: ganó {$nombreGan} ({$ganador})");
                     $mensajeFinal = "¡Ganó {$nombreGan} ({$ganador})! +" . PUNTOS_VICTORIA_TRIQUI . ' pts';
@@ -1168,29 +1037,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ((string) ($sala['ahorcado_estado'] ?? '') !== 'jugando') {
                     throw new RuntimeException('No hay una ronda activa de Ahorcado.');
                 }
-                $autorId = (string) ($sala['ahorcado_autor_id'] ?? '');
-                if ($autorId !== '' && $autorId === $uid) {
-                    throw new RuntimeException('Quien propuso la palabra no puede adivinar su propia palabra.');
-                }
                 $letra = normalizarPalabraAhorcado((string) ($_POST['letra'] ?? ''));
                 $letra = mb_substr(str_replace(' ', '', $letra), 0, 1, 'UTF-8');
-                if ($letra === '') {
-                    throw new RuntimeException('Elige una letra válida.');
-                }
+                if ($letra === '') throw new RuntimeException('Elige una letra válida.');
 
                 $palabra = (string) ($sala['ahorcado_palabra'] ?? '');
                 $letras = json_decode($sala['ahorcado_letras'] ?? '[]', true);
                 if (!is_array($letras)) $letras = [];
-                if (in_array($letra, $letras, true)) {
-                    throw new RuntimeException('Esa letra ya fue probada.');
-                }
+                if (in_array($letra, $letras, true)) throw new RuntimeException('Esa letra ya fue probada.');
                 $letras[] = $letra;
 
                 $errores = (int) ($sala['ahorcado_errores'] ?? 0);
-                $acierto = mb_strpos($palabra, $letra, 0, 'UTF-8') !== false;
-                if (!$acierto) {
-                    $errores++;
-                }
+                if (mb_strpos($palabra, $letra, 0, 'UTF-8') === false) $errores++;
 
                 $completa = true;
                 $len = mb_strlen($palabra, 'UTF-8');
@@ -1209,6 +1067,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $perdedorAh = '';
                 $jugadorNom = $apodo !== '' ? $apodo : 'Jugador';
                 $autorNom = (string) ($sala['ahorcado_autor'] ?? 'Retador');
+                $autorId = (string) ($sala['ahorcado_autor_id'] ?? '');
 
                 if ($completa) {
                     $estado = 'gano';
@@ -1223,9 +1082,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $perdidas++;
                     $ganadorAh = $autorNom;
                     $perdedorAh = $jugadorNom;
-                    if ($autorId !== '') {
-                        sumarPuntosSemana($pdo, $autorNom, PUNTOS_VICTORIA_AHORCADO);
-                    }
+                    if ($autorId !== '') sumarPuntosSemana($pdo, $autorNom, PUNTOS_VICTORIA_AHORCADO);
                     [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ahorcado', $ganadorAh);
                     $hist = agregarHistorial($hist, "Ahorcado: {$jugadorNom} falló en ({$palabra})");
                 }
@@ -1269,17 +1126,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nombreActual = $apodo !== '' ? $apodo : '';
 
                 if ($id1 === '') {
-                    if ($id2 !== '' && $id2 === $uid) {
-                        throw new RuntimeException('Ya eres el Jugador 2 en esta partida; no puedes ocupar ambos puestos.');
-                    }
                     $id1 = $uid;
                     $ap1 = $nombreActual !== '' ? $nombreActual : 'Jugador 1';
                     $j1 = $jugada;
                 } elseif ($id1 === $uid) {
                     if ($nombreActual !== '') $ap1 = $nombreActual;
-                    if ($j1 !== '') {
-                        throw new RuntimeException('Ya enviaste tu elección para esta ronda.');
-                    }
+                    if ($j1 !== '') throw new RuntimeException('Ya enviaste tu elección para esta ronda.');
                     $j1 = $jugada;
                 } elseif ($id2 === '') {
                     $id2 = $uid;
@@ -1287,12 +1139,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $j2 = $jugada;
                 } elseif ($id2 === $uid) {
                     if ($nombreActual !== '') $ap2 = $nombreActual;
-                    if ($j2 !== '') {
-                        throw new RuntimeException('Ya enviaste tu elección para esta ronda.');
-                    }
+                    if ($j2 !== '') throw new RuntimeException('Ya enviaste tu elección para esta ronda.');
                     $j2 = $jugada;
                 } else {
-                    throw new RuntimeException('Los puestos de Jugador 1 y Jugador 2 ya están ocupados en esta partida.');
+                    throw new RuntimeException('Los puestos J1 y J2 ya están ocupados.');
                 }
 
                 $p1 = (int) ($sala['ppt_p1'] ?? 0);
@@ -1354,15 +1204,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'c' => $codigoSalaPost,
                 ]);
                 $pdo->commit();
-            } elseif ($accion === 'ppt_siguiente_ronda' || $accion === 'ppt_limpiar' || $accion === 'ppt_reset_marcador') {
+            } elseif ($accion === 'ppt_siguiente_ronda' || $accion === 'ppt_limpiar') {
                 $limpiarRoles = ($accion === 'ppt_limpiar');
-                $resetMarcador = ($accion === 'ppt_reset_marcador');
                 $pdo->prepare('
                     UPDATE salas
                     SET ppt_j1 = "", ppt_j2 = "", ppt_resultado = "",
-                        ppt_p1 = CASE WHEN :rm = 1 THEN 0 ELSE ppt_p1 END,
-                        ppt_p2 = CASE WHEN :rm = 1 THEN 0 ELSE ppt_p2 END,
-                        ppt_empates = CASE WHEN :rm = 1 THEN 0 ELSE ppt_empates END,
                         ppt_id1 = CASE WHEN :lim = 1 THEN "" ELSE ppt_id1 END,
                         ppt_id2 = CASE WHEN :lim = 1 THEN "" ELSE ppt_id2 END,
                         ppt_apodo1 = CASE WHEN :lim = 1 THEN "" ELSE ppt_apodo1 END,
@@ -1370,23 +1216,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         actualizado = :act
                     WHERE codigo = :c
                 ')->execute([
-                    'rm' => $resetMarcador ? 1 : 0,
                     'lim' => $limpiarRoles ? 1 : 0,
                     'act' => max($ahora, (int) $sala['actualizado'] + 1),
                     'c' => $codigoSalaPost,
                 ]);
                 $pdo->commit();
             } elseif ($accion === 'minas_accion') {
-                $estadoM = (string) ($sala['minas_estado'] ?? 'jugando');
-                if ($estadoM !== 'jugando') {
+                if ((string) ($sala['minas_estado'] ?? 'jugando') !== 'jugando') {
                     throw new RuntimeException('La partida de Buscaminas ya terminó. Inicia una nueva.');
                 }
                 $idx = (int) ($_POST['celda'] ?? -1);
                 $tipo = (string) ($_POST['tipo'] ?? 'abrir');
                 $totalCeldas = MINAS_FILAS * MINAS_COLS;
-                if ($idx < 0 || $idx >= $totalCeldas) {
-                    throw new RuntimeException('Casilla de Buscaminas inválida.');
-                }
+                if ($idx < 0 || $idx >= $totalCeldas) throw new RuntimeException('Casilla inválida.');
 
                 $id1 = (string) ($sala['minas_id1'] ?? '');
                 $id2 = (string) ($sala['minas_id2'] ?? '');
@@ -1396,26 +1238,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nombreActual = $apodo !== '' ? $apodo : '';
 
                 if ($turnoM === 'J1') {
-                    if ($id1 === '') {
-                        if ($id2 !== '' && $id2 === $uid) {
-                            throw new RuntimeException('Ya eres J2 en este duelo; espera a que J1 haga su movimiento.');
-                        }
-                        $id1 = $uid;
-                    } elseif ($id1 !== $uid) {
-                        $nom1 = $ap1 !== '' ? $ap1 : 'Jugador 1';
-                        throw new RuntimeException("Es el turno de {$nom1} (J1).");
-                    }
+                    if ($id1 === '') $id1 = $uid;
                     if ($nombreActual !== '') $ap1 = $nombreActual;
                 } else {
-                    if ($id2 === '') {
-                        if ($id1 !== '' && $id1 === $uid) {
-                            throw new RuntimeException('Ya eres J1 en este duelo; espera a que J2 haga su movimiento.');
-                        }
-                        $id2 = $uid;
-                    } elseif ($id2 !== $uid) {
-                        $nom2 = $ap2 !== '' ? $ap2 : 'Jugador 2';
-                        throw new RuntimeException("Es el turno de {$nom2} (J2).");
-                    }
+                    if ($id2 === '') $id2 = $uid;
                     if ($nombreActual !== '') $ap2 = $nombreActual;
                 }
 
@@ -1434,6 +1260,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $perdidasM = (int) ($sala['minas_perdidas'] ?? 0);
                 $ganadorM = '';
                 $motivoM = '';
+                $estadoM = 'jugando';
 
                 $n1 = $ap1 !== '' ? $ap1 : 'Jugador 1';
                 $n2 = $ap2 !== '' ? $ap2 : 'Jugador 2';
@@ -1441,22 +1268,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nombreRival = $turnoM === 'J1' ? $n2 : $n1;
 
                 if ($tipo === 'bandera') {
-                    if (isset($rev[$idx])) {
-                        throw new RuntimeException('No puedes marcar una casilla ya abierta.');
-                    }
-                    if (isset($ban[$idx])) {
-                        unset($ban[$idx]);
-                    } else {
-                        $ban[$idx] = true;
-                    }
+                    if (isset($rev[$idx])) throw new RuntimeException('No puedes marcar una casilla ya abierta.');
+                    if (isset($ban[$idx])) unset($ban[$idx]);
+                    else $ban[$idx] = true;
                     $turnoM = $turnoM === 'J1' ? 'J2' : 'J1';
                 } else {
-                    if (isset($ban[$idx])) {
-                        throw new RuntimeException('Quita primero la bandera para abrir la casilla.');
-                    }
-                    if (isset($rev[$idx])) {
-                        throw new RuntimeException('Esa casilla ya está abierta.');
-                    }
+                    if (isset($ban[$idx])) throw new RuntimeException('Quita primero la bandera para abrir la casilla.');
+                    if (isset($rev[$idx])) throw new RuntimeException('Esa casilla ya está abierta.');
 
                     if ((int) $grid[$idx] === -1) {
                         $rev[$idx] = true;
@@ -1472,7 +1290,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $hist = agregarHistorial($hist, "Minas: {$nombreTurno} pisó mina, ganó {$nombreRival}");
                         } else {
                             $ganadorM = 'Sin rival asignado';
-                            $motivoM = "{$nombreTurno} detonó una mina en solitario (sin rival J2 asignado).";
+                            $motivoM = "{$nombreTurno} detonó una mina en solitario.";
                             $hist = agregarHistorial($hist, "Minas: {$nombreTurno} detonó una mina");
                         }
                     } else {
@@ -1484,7 +1302,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if (count($rev) >= $segurasTotales) {
                             $estadoM = 'gano';
                             $ganadorM = $ac1 > $ac2 ? $n1 : ($ac2 > $ac1 ? $n2 : $nombreTurno);
-                            $motivoM = "Tablero despejado. Ganó {$ganadorM} ({$n1}: {$ac1} seguras · {$n2}: {$ac2} seguras).";
+                            $motivoM = "Tablero despejado. Ganó {$ganadorM} ({$n1}: {$ac1} · {$n2}: {$ac2}).";
                             $ganadasM++;
                             if ($id1 !== '' && $id2 !== '') {
                                 sumarPuntosSemana($pdo, $ganadorM, PUNTOS_VICTORIA_MINAS);
@@ -1582,9 +1400,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
+        if ($pdo->inTransaction()) $pdo->rollBack();
         $errorMsg = $e->getMessage();
         if ($esAjax) {
             http_response_code(400);
@@ -1640,12 +1456,8 @@ function formatearComparativaMensual(array $v): string {
     $mesAct = (string) ($v['mes_actual'] ?? '');
     $mesAnt = (string) ($v['mes_anterior'] ?? '');
 
-    if ($tend === 'subio') {
-        return "{$act} únicas ({$mesAct}) · +{$diff} (+{$pct}%) vs {$ant} en {$mesAnt}";
-    }
-    if ($tend === 'bajo') {
-        return "{$act} únicas ({$mesAct}) · {$diff} ({$pct}%) vs {$ant} en {$mesAnt}";
-    }
+    if ($tend === 'subio') return "{$act} únicas ({$mesAct}) · +{$diff} (+{$pct}%) vs {$ant} en {$mesAnt}";
+    if ($tend === 'bajo') return "{$act} únicas ({$mesAct}) · {$diff} ({$pct}%) vs {$ant} en {$mesAnt}";
     return "{$act} únicas ({$mesAct}) · Igual que {$mesAnt} ({$ant})";
 }
 ?>
@@ -1658,9 +1470,9 @@ function formatearComparativaMensual(array $v): string {
   <style>
     :root {
       --bg: #050811;
-      --surface: rgba(13, 20, 34, 0.86);
-      --surface-strong: rgba(18, 28, 46, 0.94);
-      --surface-tile: rgba(24, 36, 58, 0.92);
+      --surface: rgba(13, 20, 34, 0.88);
+      --surface-strong: rgba(18, 28, 46, 0.96);
+      --surface-tile: rgba(24, 36, 58, 0.94);
       --border: rgba(96, 130, 182, 0.24);
       --border-strong: rgba(56, 189, 248, 0.45);
       --txt: #f4f7fc;
@@ -1678,428 +1490,155 @@ function formatearComparativaMensual(array $v): string {
       font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       color: var(--txt);
       min-height: 100vh;
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.22), transparent 36%),
-        radial-gradient(circle at 86% 12%, rgba(129, 140, 248, 0.20), transparent 38%),
-        radial-gradient(circle at 50% 96%, rgba(245, 158, 11, 0.12), transparent 44%),
-        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-        linear-gradient(180deg, #090f1d 0%, #060912 60%, #04060c 100%);
-      background-size: auto, auto, auto, 36px 36px, 36px 36px, auto;
-      background-attachment: fixed;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.20), transparent 36%),
+        radial-gradient(circle at 86% 12%, rgba(129, 140, 248, 0.18), transparent 38%),
+        linear-gradient(180deg, #090f1d 0%, #060912 65%, #04060c 100%);
     }
-    .wrap {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 20px 16px 56px;
-    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 56px; }
     .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 20px;
-      background: var(--surface-strong);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      margin-bottom: 20px;
-      backdrop-filter: blur(14px);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 20px; background: var(--surface-strong); border: 1px solid var(--border);
+      border-radius: 18px; margin-bottom: 20px;
     }
-    .brand-group {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
+    .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .brand-logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
+      width: 34px; height: 34px; border-radius: 10px;
       background: linear-gradient(135deg, var(--cyan), var(--indigo));
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 900;
-      color: #050811;
-      font-size: 1rem;
-      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 900; color: #050811; font-size: 1rem;
     }
-    .brand-title {
-      font-size: 1.2rem;
-      font-weight: 800;
-      letter-spacing: 0.2px;
-    }
+    .brand-title { font-size: 1.2rem; font-weight: 800; }
     .pill-creator {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.38);
-      color: #bae6fd;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.38);
+      color: #bae6fd; padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
     }
     .pill-vistas {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid rgba(245, 158, 11, 0.38);
-      color: #fde68a;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.38);
+      color: #fde68a; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
     }
-    .grid-main {
-      display: grid;
-      grid-template-columns: 1.6fr 1fr;
-      gap: 20px;
-      align-items: start;
-    }
-    @media (max-width: 880px) {
-      .grid-main { grid-template-columns: 1fr; }
-    }
+    .grid-main { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 880px) { .grid-main { grid-template-columns: 1fr; } }
     .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 20px;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 20px;
     }
     .card + .card { margin-top: 18px; }
     .card-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;
     }
     .ad-box {
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.11), rgba(129, 140, 248, 0.10));
-      border: 1px dashed rgba(245, 158, 11, 0.48);
-      border-radius: 16px;
-      padding: 15px 18px;
-      margin-top: 18px;
+      background: rgba(245, 158, 11, 0.09); border: 1px dashed rgba(245, 158, 11, 0.45);
+      border-radius: 16px; padding: 14px 16px; margin-top: 18px;
     }
     .ad-tag {
-      display: inline-block;
-      font-size: 0.7rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.7px;
-      color: #fde68a;
-      background: rgba(245, 158, 11, 0.2);
-      border: 1px solid rgba(245, 158, 11, 0.38);
-      border-radius: 999px;
-      padding: 2px 9px;
-      margin-bottom: 8px;
+      display: inline-block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
+      color: #fde68a; background: rgba(245, 158, 11, 0.2); border-radius: 999px; padding: 2px 9px; margin-bottom: 6px;
     }
-    .ad-media {
-      display: block;
-      width: 100%;
-      max-height: 240px;
-      object-fit: cover;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: #060912;
-      margin-bottom: 8px;
-    }
-    .ad-caption-title { font-weight: 700; margin-bottom: 2px; }
-    .ad-caption-text { margin: 0; font-size: 0.85rem; }
-
     h1, h2, h3 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; }
     h2 { font-size: 1.1rem; }
     .muted { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-
     .input, select {
-      background: var(--surface-tile);
-      color: var(--txt);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 10px 13px;
-      font-size: 0.92rem;
-      outline: none;
-      transition: border-color 0.15s ease;
+      background: var(--surface-tile); color: var(--txt); border: 1px solid var(--border);
+      border-radius: 11px; padding: 10px 13px; font-size: 0.92rem; outline: none;
     }
     .input:focus, select:focus { border-color: var(--cyan); }
-
     .btn {
-      border: 1px solid transparent;
-      border-radius: 11px;
-      padding: 10px 15px;
-      font-size: 0.9rem;
-      font-weight: 700;
-      cursor: pointer;
-      color: var(--txt);
-      background: var(--surface-tile);
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: transform 0.08s ease, filter 0.15s ease, border-color 0.15s ease;
+      border: 1px solid transparent; border-radius: 11px; padding: 10px 15px; font-size: 0.9rem;
+      font-weight: 700; cursor: pointer; color: var(--txt); background: var(--surface-tile);
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
-    .btn:hover { filter: brightness(1.1); }
-    .btn:active { transform: scale(0.98); }
     .btn-primary { background: linear-gradient(135deg, #0284c7, #4f46e5); }
     .btn-ok { background: linear-gradient(135deg, #16a34a, #059669); }
     .btn-gold { background: linear-gradient(135deg, #d97706, #b45309); }
     .btn-sec { background: var(--surface-tile); border-color: var(--border); }
     .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
-
     .alert-err {
-      background: rgba(239, 68, 68, 0.16);
-      border: 1px solid rgba(239, 68, 68, 0.5);
-      color: #fecaca;
-      padding: 11px 15px;
-      border-radius: 13px;
-      margin-bottom: 16px;
-      font-size: 0.92rem;
+      background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fecaca; padding: 11px 15px; border-radius: 13px; margin-bottom: 16px; font-size: 0.92rem;
     }
     .banner-estado {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(129, 140, 248, 0.12));
-      border: 1px solid var(--border-strong);
-      border-radius: 13px;
-      padding: 12px 15px;
-      margin-bottom: 14px;
-      font-weight: 700;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid var(--border-strong);
+      border-radius: 13px; padding: 12px 15px; margin-bottom: 14px; font-weight: 700;
     }
-
-    .scoreboard {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 16px;
-    }
+    .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
     .score-box {
-      background: var(--surface-tile);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 11px 12px;
-      text-align: center;
+      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 12px; text-align: center;
     }
     .score-box.j1 { border-top: 3px solid var(--cyan); }
     .score-box.j2 { border-top: 3px solid var(--rose); }
     .score-box.emp { border-top: 3px solid var(--amber); }
-    .score-box .lbl { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .score-box .lbl { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; }
     .score-box .val { font-size: 1.45rem; font-weight: 900; margin-top: 3px; }
-
-    .roles-bar {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .rol-card {
-      background: var(--surface-tile);
-      border: 1px solid var(--border);
-      border-radius: 13px;
-      padding: 10px 13px;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    .rol-card.activo {
-      border-color: var(--cyan);
-      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3);
-    }
-    .rol-card.turno-ahora {
-      background: rgba(56, 189, 248, 0.10);
-    }
-
-    .triqui-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 11px;
-      max-width: 360px;
-      margin: 16px auto;
-    }
+    .roles-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .rol-card { background: var(--surface-tile); border: 1px solid var(--border); border-radius: 13px; padding: 10px 13px; }
+    .rol-card.activo { border-color: var(--cyan); }
+    .rol-card.turno-ahora { background: rgba(56, 189, 248, 0.10); }
+    .triqui-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; max-width: 360px; margin: 16px auto; }
     .celda-t {
-      aspect-ratio: 1 / 1;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      background: var(--surface-tile);
-      color: var(--txt);
-      font-size: 2.25rem;
-      font-weight: 900;
-      cursor: pointer;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+      aspect-ratio: 1 / 1; border-radius: 16px; border: 1px solid var(--border);
+      background: var(--surface-tile); color: var(--txt); font-size: 2.25rem; font-weight: 900;
+      cursor: pointer; position: relative; display: flex; align-items: center; justify-content: center;
     }
-    .celda-t:hover { border-color: var(--cyan); }
     .celda-t.ficha-x { color: var(--cyan); }
     .celda-t.ficha-o { color: var(--rose); }
-    .celda-t.ganadora {
-      border-color: var(--emerald);
-      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35);
-      background: rgba(34, 197, 94, 0.14);
-    }
-    .ttl-chip {
-      position: absolute;
-      bottom: 6px;
-      right: 9px;
-      font-size: 0.72rem;
-      font-weight: 800;
-      color: var(--amber);
-    }
+    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.14); }
+    .ttl-chip { position: absolute; bottom: 6px; right: 9px; font-size: 0.72rem; font-weight: 800; color: var(--amber); }
 
     .ahorcado-stage {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 18px;
-      background: var(--surface-tile);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px;
-      margin: 12px 0;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 15px; padding: 14px; margin: 12px 0;
     }
     .ahorcado-svg-wrap {
-      width: 150px;
-      height: 165px;
-      flex: 0 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(6, 10, 19, 0.75);
-      border-radius: 12px;
-      border: 1px solid var(--border);
+      width: 140px; height: 155px; background: #070c17; border: 1px solid var(--border);
+      border-radius: 12px; display: flex; align-items: center; justify-content: center;
     }
     .ahorcado-body-part {
-      stroke: var(--rose);
-      stroke-width: 3.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      fill: none;
-      display: none;
+      stroke: var(--rose); stroke-width: 3.5; stroke-linecap: round; fill: none; display: none;
     }
     .ahorcado-body-part.visible { display: inline; }
 
-    .palabra-slots {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 10px 0 6px;
-      font-size: 1.5rem;
-      font-weight: 800;
-    }
+    .palabra-slots { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; font-size: 1.5rem; font-weight: 800; }
     .slot-let {
-      min-width: 34px;
-      height: 44px;
-      border-bottom: 3px solid var(--cyan);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(13, 20, 34, 0.75);
-      border-radius: 8px 8px 0 0;
-      padding: 0 6px;
+      min-width: 34px; height: 44px; border-bottom: 3px solid var(--cyan);
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(13, 20, 34, 0.75); border-radius: 8px 8px 0 0; padding: 0 6px;
     }
-    .letras-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
-      gap: 6px;
-      margin-top: 10px;
-    }
+    .letras-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; margin-top: 10px; }
     .btn-letra {
-      padding: 8px 0;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface-tile);
-      color: var(--txt);
-      font-weight: 700;
-      cursor: pointer;
+      padding: 8px 0; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-tile); color: var(--txt); font-weight: 700; cursor: pointer;
     }
     .btn-letra:disabled { opacity: 0.32; cursor: not-allowed; }
-
-    .ppt-btns {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin: 14px 0;
-    }
+    .ppt-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
     .btn-ppt {
-      padding: 18px 10px;
-      border-radius: 15px;
-      border: 1px solid var(--border);
-      background: var(--surface-tile);
-      color: var(--txt);
-      font-size: 1rem;
-      font-weight: 800;
-      cursor: pointer;
+      padding: 18px 10px; border-radius: 15px; border: 1px solid var(--border);
+      background: var(--surface-tile); color: var(--txt); font-size: 1rem; font-weight: 800; cursor: pointer;
     }
-    .btn-ppt:hover { border-color: var(--cyan); }
-
-    .minas-grid {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 7px;
-      max-width: 390px;
-      margin: 14px auto;
-    }
+    .minas-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; max-width: 390px; margin: 14px auto; }
     .celda-m {
-      aspect-ratio: 1 / 1;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      background: var(--surface-tile);
-      color: var(--txt);
-      font-weight: 800;
-      font-size: 0.95rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      aspect-ratio: 1 / 1; border-radius: 11px; border: 1px solid var(--border);
+      background: var(--surface-tile); color: var(--txt); font-weight: 800; font-size: 0.95rem;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
     .celda-m.rev { background: #0c1424; border-color: #2c3d5c; cursor: default; }
     .celda-m.mina { background: rgba(239, 68, 68, 0.25); border-color: var(--danger); }
     .celda-m.due-j1 { box-shadow: inset 0 -3px 0 var(--cyan); }
     .celda-m.due-j2 { box-shadow: inset 0 -3px 0 var(--rose); }
-
-    .rank-list, .hist-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+    .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .rank-item, .hist-item {
-      background: var(--surface-tile);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 9px 12px;
-      font-size: 0.88rem;
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
+      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 11px;
+      padding: 9px 12px; font-size: 0.88rem; display: flex; justify-content: space-between; gap: 8px;
     }
     .toast {
-      position: fixed;
-      bottom: 18px;
-      right: 18px;
-      background: #0d1526;
-      color: var(--txt);
-      border: 1px solid var(--cyan);
-      padding: 10px 15px;
-      border-radius: 12px;
-      font-weight: 700;
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(8px);
-      transition: opacity 0.2s ease, transform 0.2s ease;
-      z-index: 99;
+      position: fixed; bottom: 18px; right: 18px; background: #0d1526; color: var(--txt);
+      border: 1px solid var(--cyan); padding: 10px 15px; border-radius: 12px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 99;
     }
-    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
@@ -2129,7 +1668,7 @@ function formatearComparativaMensual(array $v): string {
     <div class="grid-main">
       <section class="card">
         <h1>Crear o entrar a una sala</h1>
-        <p class="muted">Abre una sala nueva eligiendo juego y modo, o escribe el código de una sala ya creada para unirte como J2.</p>
+        <p class="muted">Abre una sala nueva eligiendo juego y modo, o escribe el código de una sala ya creada.</p>
 
         <form method="POST" class="row" style="margin-top:16px;" onsubmit="return prepararForm(this);">
           <input type="hidden" name="accion" value="crear_sala" />
@@ -2158,13 +1697,16 @@ function formatearComparativaMensual(array $v): string {
           <button type="submit" class="btn btn-ok">Entrar a sala</button>
         </form>
 
-        <?php renderizarPublicidad('inicio'); ?>
+        <div class="ad-box">
+          <span class="ad-tag">Publicidad</span>
+          <p class="muted" style="margin:0;">Espacio promocional disponible para tu marca, canal o torneo.</p>
+        </div>
       </section>
 
       <aside>
         <div class="card">
           <h2>Ranking Semanal (Top 10)</h2>
-          <p class="muted">Puntos acumulados en la semana actual. Se conservan aunque cambies de juego o reinicies rondas.</p>
+          <p class="muted">Puntos acumulados en la semana actual.</p>
           <?php if (empty($top10Semanal)): ?>
             <p class="muted">Aún no hay victorias registradas esta semana.</p>
           <?php else: ?>
@@ -2178,8 +1720,6 @@ function formatearComparativaMensual(array $v): string {
             </ul>
           <?php endif; ?>
         </div>
-
-        <?php renderizarPublicidad('lateral'); ?>
       </aside>
     </div>
   <?php else: ?>
@@ -2192,7 +1732,6 @@ function formatearComparativaMensual(array $v): string {
               Sala <strong><?= htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') ?></strong>
               <span id="subTurnoTriqui" style="<?= $juegoActivo === 'triqui' ? '' : 'display:none;' ?>">
                 · Turno: <strong id="turnoHeaderVal"><?= htmlspecialchars((string) $estadoInicial['turno'], ENT_QUOTES, 'UTF-8') ?></strong>
-                <span id="miRolTriquiVal"><?= ($estadoInicial['mi_rol_triqui'] ?? '') !== '' ? ' · Eres ' . htmlspecialchars((string) $estadoInicial['mi_rol_triqui'], ENT_QUOTES, 'UTF-8') : '' ?></span>
               </span>
             </div>
           </div>
@@ -2249,7 +1788,7 @@ function formatearComparativaMensual(array $v): string {
               </select>
             </div>
             <div class="row">
-              <button type="button" class="btn btn-ok" onclick="enviarAccion('reiniciar_triqui', {})">Siguiente ronda (alternar salida)</button>
+              <button type="button" class="btn btn-ok" onclick="enviarAccion('reiniciar_triqui', {})">Siguiente ronda</button>
               <button type="button" class="btn btn-danger" onclick="enviarAccion('liberar_triqui', {})">Liberar J1/J2</button>
             </div>
           </div>
@@ -2272,13 +1811,11 @@ function formatearComparativaMensual(array $v): string {
 
           <div class="ahorcado-stage">
             <div class="ahorcado-svg-wrap">
-              <svg viewBox="0 0 140 155" width="136" height="150" aria-label="Dibujo de Ahorcado">
-                <!-- Horca base -->
+              <svg viewBox="0 0 140 155" width="130" height="145" aria-label="Muñeco de Ahorcado">
                 <line x1="16" y1="142" x2="88" y2="142" stroke="#98abc9" stroke-width="4" stroke-linecap="round" />
                 <line x1="44" y1="142" x2="44" y2="16" stroke="#98abc9" stroke-width="4" stroke-linecap="round" />
                 <line x1="44" y1="16" x2="98" y2="16" stroke="#98abc9" stroke-width="4" stroke-linecap="round" />
                 <line x1="98" y1="16" x2="98" y2="34" stroke="#98abc9" stroke-width="3" stroke-linecap="round" />
-                <!-- Partes progresivas según errores (1 a 6) -->
                 <circle id="ahPart1" class="ahorcado-body-part" cx="98" cy="48" r="14" />
                 <line id="ahPart2" class="ahorcado-body-part" x1="98" y1="62" x2="98" y2="100" />
                 <line id="ahPart3" class="ahorcado-body-part" x1="98" y1="72" x2="78" y2="90" />
@@ -2287,19 +1824,16 @@ function formatearComparativaMensual(array $v): string {
                 <line id="ahPart6" class="ahorcado-body-part" x1="98" y1="100" x2="116" y2="126" />
               </svg>
             </div>
-            <div style="flex:1;min-width:200px;">
+            <div style="flex:1;min-width:190px;">
               <div id="infoAhorcado" class="muted"></div>
               <div id="slotsAhorcado" class="palabra-slots"></div>
-              <div id="ahAccionesRonda" style="margin-top:8px;display:none;">
-                <button type="button" class="btn btn-ok" onclick="enviarAccion('ahorcado_aleatoria', {})">Nueva palabra aleatoria</button>
-              </div>
             </div>
           </div>
 
           <div id="letrasAhorcado" class="letras-grid"></div>
         </div>
 
-        <!-- PANEL PIEDRA PAPEL O TIJERA -->
+        <!-- PANEL PPT -->
         <div id="panelPpt" style="<?= $juegoActivo === 'ppt' ? '' : 'display:none;' ?>">
           <div class="roles-bar">
             <div id="rolPpt1" class="rol-card">
@@ -2317,13 +1851,12 @@ function formatearComparativaMensual(array $v): string {
             <button type="button" class="btn-ppt" onclick="elegirPpt('tijera')">✂️ Tijera</button>
           </div>
           <div class="row">
-            <button type="button" class="btn btn-ok" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda (mismos jugadores)</button>
-            <button type="button" class="btn btn-sec" onclick="enviarAccion('ppt_reset_marcador', {})">Reiniciar marcador PPT</button>
-            <button type="button" class="btn btn-danger" onclick="enviarAccion('ppt_limpiar', {})">Liberar puestos J1/J2</button>
+            <button type="button" class="btn btn-ok" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda</button>
+            <button type="button" class="btn btn-danger" onclick="enviarAccion('ppt_limpiar', {})">Liberar J1/J2</button>
           </div>
         </div>
 
-        <!-- PANEL BUSCAMINAS DUELO -->
+        <!-- PANEL BUSCAMINAS -->
         <div id="panelMinas" style="<?= $juegoActivo === 'minas' ? '' : 'display:none;' ?>">
           <div class="roles-bar">
             <div id="rolMinas1" class="rol-card">
@@ -2337,19 +1870,17 @@ function formatearComparativaMensual(array $v): string {
           </div>
           <div class="row" style="justify-content:space-between;margin-bottom:8px;">
             <div class="row">
-              <button type="button" id="btnModoAbrir" class="btn btn-gold" onclick="setModoMina('abrir')">🔍 Abrir casilla</button>
+              <button type="button" id="btnModoAbrir" class="btn btn-gold" onclick="setModoMina('abrir')">🔍 Abrir</button>
               <button type="button" id="btnModoBandera" class="btn btn-sec" onclick="setModoMina('bandera')">🚩 Bandera</button>
             </div>
             <div class="row">
-              <button type="button" class="btn btn-ok" onclick="enviarAccion('minas_reiniciar', {limpiar_roles: '0'})">Siguiente ronda (alternar salida)</button>
+              <button type="button" class="btn btn-ok" onclick="enviarAccion('minas_reiniciar', {limpiar_roles: '0'})">Siguiente ronda</button>
               <button type="button" class="btn btn-danger" onclick="enviarAccion('minas_reiniciar', {limpiar_roles: '1'})">Liberar J1/J2</button>
             </div>
           </div>
           <div id="turnoMinasTexto" class="muted" style="margin-bottom:6px;"></div>
           <div id="gridMinas" class="minas-grid"></div>
         </div>
-
-        <?php renderizarPublicidad('sala'); ?>
       </section>
 
       <aside>
@@ -2401,17 +1932,13 @@ function formatearComparativaMensual(array $v): string {
 
   const uidEstableKey = 'jg_uid_estable';
   const miUid = (localStorage.getItem(uidEstableKey) || SERVER_UID || '').trim();
-  if (miUid) {
-    localStorage.setItem(uidEstableKey, miUid);
-  }
+  if (miUid) localStorage.setItem(uidEstableKey, miUid);
 
   const apodoKey = 'apodo_jugador_arena';
   const inputApodo = document.getElementById('inputApodo');
   if (inputApodo) {
     inputApodo.value = localStorage.getItem(apodoKey) || '';
-    inputApodo.addEventListener('input', () => {
-      localStorage.setItem(apodoKey, inputApodo.value.trim());
-    });
+    inputApodo.addEventListener('input', () => localStorage.setItem(apodoKey, inputApodo.value.trim()));
   }
 
   function obtenerApodo() {
@@ -2437,58 +1964,35 @@ function formatearComparativaMensual(array $v): string {
   function mostrarError(msg) {
     const box = document.getElementById('avisoDinamico');
     if (!box) return;
-    if (!msg) {
-      box.style.display = 'none';
-      box.textContent = '';
-      return;
-    }
+    if (!msg) { box.style.display = 'none'; box.textContent = ''; return; }
     box.textContent = msg;
     box.style.display = 'block';
-    setTimeout(() => {
-      if (box.textContent === msg) box.style.display = 'none';
-    }, 3600);
+    setTimeout(() => { if (box.textContent === msg) box.style.display = 'none'; }, 3500);
   }
 
   function formatearVistasJs(v) {
     if (!v || typeof v.actual !== 'number') return '';
-    const act = Number(v.actual || 0);
-    const ant = Number(v.anterior || 0);
-    const diff = Number(v.diferencia || 0);
-    const pct = Number(v.porcentaje || 0);
-    const mesAct = v.mes_actual || '';
-    const mesAnt = v.mes_anterior || '';
+    const act = Number(v.actual || 0), ant = Number(v.anterior || 0), diff = Number(v.diferencia || 0), pct = Number(v.porcentaje || 0);
+    const mesAct = v.mes_actual || '', mesAnt = v.mes_anterior || '';
     if (v.tendencia === 'subio') return `${act} únicas (${mesAct}) · +${diff} (+${pct}%) vs ${ant} en ${mesAnt}`;
     if (v.tendencia === 'bajo') return `${act} únicas (${mesAct}) · ${diff} (${pct}%) vs ${ant} en ${mesAnt}`;
     return `${act} únicas (${mesAct}) · Igual que ${mesAnt} (${ant})`;
   }
 
-  window.copiarCodigo = function () {
-    navigator.clipboard?.writeText(SALA_COD).catch(() => {});
-    mostrarToast('Código ' + SALA_COD + ' copiado');
-  };
-
-  window.copiarEnlace = function () {
-    navigator.clipboard?.writeText(window.location.href).catch(() => {});
-    mostrarToast('Enlace de sala copiado');
-  };
+  window.copiarCodigo = () => { navigator.clipboard?.writeText(SALA_COD).catch(() => {}); mostrarToast('Código ' + SALA_COD + ' copiado'); };
+  window.copiarEnlace = () => { navigator.clipboard?.writeText(window.location.href).catch(() => {}); mostrarToast('Enlace copiado'); };
 
   if (!SALA_COD) return;
 
   let estadoActual = <?= json_encode($estadoInicial, JSON_UNESCAPED_UNICODE) ?>;
   let ultimoEstado = Number(estadoActual?.actualizado || 0);
-  let rafagaHastaMs = 0;
   let enviandoAccion = false;
   let consultando = false;
-
-  function activarRafaga(ms = 4500) {
-    rafagaHastaMs = Math.max(rafagaHastaMs, Date.now() + ms);
-  }
 
   window.enviarAccion = async function (accion, extra = {}) {
     if (enviandoAccion) return;
     enviandoAccion = true;
     mostrarError('');
-    activarRafaga(4500);
 
     const fd = new FormData();
     fd.append('accion', accion);
@@ -2513,9 +2017,7 @@ function formatearComparativaMensual(array $v): string {
           ultimoEstado = Number(data.estado.actualizado || Date.now() / 1000);
           renderizarTodo(data.estado);
         }
-        if (Array.isArray(data.ranking)) {
-          renderizarRanking(data.ranking);
-        }
+        if (Array.isArray(data.ranking)) renderizarRanking(data.ranking);
         if (data.vistas) {
           const badge = document.getElementById('vistasMensualesBadge');
           const txt = formatearVistasJs(data.vistas);
@@ -2565,6 +2067,12 @@ function formatearComparativaMensual(array $v): string {
   window.setModoMina(modoMina);
   window.accionMina = (celda) => enviarAccion('minas_accion', { celda, tipo: modoMina });
 
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, (s) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[s]));
+  }
+
   function renderizarRanking(items) {
     const ul = document.getElementById('rankingSemanalLista');
     if (!ul) return;
@@ -2580,12 +2088,6 @@ function formatearComparativaMensual(array $v): string {
     `).join('');
   }
 
-  function escapeHtml(str) {
-    return String(str || '').replace(/[&<>"']/g, (s) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[s]));
-  }
-
   function renderizarTodo(data) {
     if (!data) return;
     const juego = data.juego || 'triqui';
@@ -2597,10 +2099,8 @@ function formatearComparativaMensual(array $v): string {
 
     const selJ = document.getElementById('selectJuegoSala');
     if (selJ && document.activeElement !== selJ) selJ.value = juego;
-
     const selM = document.getElementById('selectModoTriqui');
     if (selM && document.activeElement !== selM) selM.value = modo;
-
     const selD = document.getElementById('selectDifTriqui');
     if (selD && document.activeElement !== selD) selD.value = dif;
 
@@ -2611,21 +2111,9 @@ function formatearComparativaMensual(array $v): string {
       const fichaTurno = data.turno === 'J1' ? (data.triqui_ficha_j1 || 'X') : (data.triqui_ficha_j2 || 'O');
       tHdr.textContent = `${data.turno || 'J1'} (${fichaTurno})`;
     }
-    const rolT = document.getElementById('miRolTriquiVal');
-    if (rolT) rolT.textContent = data.mi_rol_triqui ? ` · Eres ${data.mi_rol_triqui}` : '';
 
-    const lbl1 = document.getElementById('lblPts1');
-    const lbl2 = document.getElementById('lblPts2');
-    if (lbl1 && lbl2) {
-      if (juego === 'triqui' && modo === 'ia') {
-        lbl1.textContent = 'Puntos J1 (Tú)';
-        lbl2.textContent = 'Puntos J2 (IA)';
-      } else {
-        lbl1.textContent = 'Puntos J1';
-        lbl2.textContent = 'Puntos J2';
-      }
-    }
-
+    document.getElementById('lblPts1').textContent = (juego === 'triqui' && modo === 'ia') ? 'Puntos J1 (Tú)' : 'Puntos J1';
+    document.getElementById('lblPts2').textContent = (juego === 'triqui' && modo === 'ia') ? 'Puntos J2 (IA)' : 'Puntos J2';
     document.getElementById('ptsXVal').textContent = Number(data.puntos_x || 0);
     document.getElementById('ptsOVal').textContent = Number(data.puntos_o || 0);
     document.getElementById('empVal').textContent = Number(data.empates || 0);
@@ -2645,49 +2133,24 @@ function formatearComparativaMensual(array $v): string {
     if (juego === 'ppt' && data.ppt?.resultado) msgBanner = data.ppt.resultado;
     if (juego === 'minas' && data.minas?.motivo) msgBanner = data.minas.motivo;
 
-    if (msgBanner) {
-      banner.textContent = msgBanner;
-      banner.style.display = 'block';
-    } else {
-      banner.style.display = 'none';
-    }
+    if (msgBanner) { banner.textContent = msgBanner; banner.style.display = 'block'; }
+    else { banner.style.display = 'none'; }
 
     const tr1 = document.getElementById('rolTriqui1');
     const tr2 = document.getElementById('rolTriqui2');
-    if (tr1) {
-      tr1.className = 'rol-card'
-        + (data.mi_rol_triqui === 'J1' ? ' activo' : '')
-        + (data.turno === 'J1' && !data.ganador && !data.empate ? ' turno-ahora' : '');
-    }
-    if (tr2) {
-      tr2.className = 'rol-card'
-        + (data.mi_rol_triqui === 'J2' ? ' activo' : '')
-        + (data.turno === 'J2' && !data.ganador && !data.empate ? ' turno-ahora' : '');
-    }
-    const apT1 = document.getElementById('apTriqui1');
-    const apT2 = document.getElementById('apTriqui2');
-    const estT1 = document.getElementById('estTriqui1');
-    const estT2 = document.getElementById('estTriqui2');
-    if (apT1) apT1.textContent = `${data.triqui_ap1 || 'Jugador 1'} (J1)` + (data.mi_rol_triqui === 'J1' ? ' · Tú' : '');
-    if (apT2) apT2.textContent = `${data.triqui_ap2 || 'Jugador 2'} (J2)` + (data.mi_rol_triqui === 'J2' ? ' · Tú' : '');
-    if (estT1) {
-      const sal1 = data.triqui_inicia === 'J1' ? ' · Abre ronda' : '';
-      estT1.textContent = `Ficha ${data.triqui_ficha_j1 || 'X'}${sal1}` + (!data.triqui_ocupado1 ? ' · Libre' : '');
-    }
-    if (estT2) {
-      const sal2 = data.triqui_inicia === 'J2' ? ' · Abre ronda' : '';
-      estT2.textContent = `Ficha ${data.triqui_ficha_j2 || 'O'}${sal2}` + (!data.triqui_ocupado2 ? ' · Libre' : '');
-    }
+    if (tr1) tr1.className = 'rol-card' + (data.mi_rol_triqui === 'J1' ? ' activo' : '') + (data.turno === 'J1' && !data.ganador && !data.empate ? ' turno-ahora' : '');
+    if (tr2) tr2.className = 'rol-card' + (data.mi_rol_triqui === 'J2' ? ' activo' : '') + (data.turno === 'J2' && !data.ganador && !data.empate ? ' turno-ahora' : '');
+    document.getElementById('apTriqui1').textContent = `${data.triqui_ap1 || 'Jugador 1'} (J1)` + (data.mi_rol_triqui === 'J1' ? ' · Tú' : '');
+    document.getElementById('apTriqui2').textContent = `${data.triqui_ap2 || 'Jugador 2'} (J2)` + (data.mi_rol_triqui === 'J2' ? ' · Tú' : '');
+    document.getElementById('estTriqui1').textContent = `Ficha ${data.triqui_ficha_j1 || 'X'}` + (data.triqui_inicia === 'J1' ? ' · Abre' : '');
+    document.getElementById('estTriqui2').textContent = `Ficha ${data.triqui_ficha_j2 || 'O'}` + (data.triqui_inicia === 'J2' ? ' · Abre' : '');
 
     const lineaSet = new Set(Array.isArray(data.linea) ? data.linea.map(Number) : []);
     document.querySelectorAll('#gridTriqui .celda-t').forEach((btn) => {
       const idx = Number(btn.getAttribute('data-celda'));
       const marca = (data.marcas && data.marcas[idx]) || '';
-      const ttl = (data.restantes && data.restantes[idx] !== null && data.restantes[idx] !== undefined)
-        ? Number(data.restantes[idx]) : null;
-      btn.className = 'celda-t'
-        + (marca === 'X' ? ' ficha-x' : (marca === 'O' ? ' ficha-o' : ''))
-        + (lineaSet.has(idx) ? ' ganadora' : '');
+      const ttl = (data.restantes && data.restantes[idx] !== null && data.restantes[idx] !== undefined) ? Number(data.restantes[idx]) : null;
+      btn.className = 'celda-t' + (marca === 'X' ? ' ficha-x' : (marca === 'O' ? ' ficha-o' : '')) + (lineaSet.has(idx) ? ' ganadora' : '');
       btn.innerHTML = escapeHtml(marca) + (ttl !== null ? `<span class="ttl-chip">${ttl}s</span>` : '');
     });
 
@@ -2695,145 +2158,78 @@ function formatearComparativaMensual(array $v): string {
     const erroresAh = Math.max(0, Math.min(6, Number(ah.errores || 0)));
     for (let p = 1; p <= 6; p++) {
       const elPart = document.getElementById('ahPart' + p);
-      if (elPart) {
-        elPart.classList.toggle('visible', p <= erroresAh);
-      }
+      if (elPart) elPart.classList.toggle('visible', p <= erroresAh);
     }
-    const ahAccRonda = document.getElementById('ahAccionesRonda');
-    if (ahAccRonda) {
-      ahAccRonda.style.display = (ah.estado === 'gano' || ah.estado === 'perdio') ? '' : 'none';
-    }
-    const infoAh = document.getElementById('infoAhorcado');
-    if (infoAh) {
-      const pistaTxt = ah.pista ? ` · Pista: "${ah.pista}"` : '';
-      const autorTxt = ah.autor ? ` · Propuesta por: ${ah.autor}` : '';
-      infoAh.textContent = `Errores: ${erroresAh}/6${pistaTxt}${autorTxt}`;
-    }
-    const slotsAh = document.getElementById('slotsAhorcado');
-    if (slotsAh) {
-      const disp = Array.isArray(ah.display) ? ah.display : [];
-      slotsAh.innerHTML = disp.length
-        ? disp.map((ch) => ch === ' ' ? '<span style="width:14px;"></span>' : `<span class="slot-let">${escapeHtml(ch)}</span>`).join('')
-        : '<span class="muted">Propón una palabra o genera una aleatoria para empezar.</span>';
-    }
-    const letrasBox = document.getElementById('letrasAhorcado');
-    if (letrasBox) {
-      const usadas = new Set(Array.isArray(ah.letras) ? ah.letras : []);
-      const abecedario = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('');
-      letrasBox.innerHTML = abecedario.map((l) => {
-        const dis = usadas.has(l) || ah.estado !== 'jugando';
-        return `<button type="button" class="btn-letra" ${dis ? 'disabled' : ''} onclick="enviarAccion('ahorcado_letra',{letra:'${l}'})">${l}</button>`;
-      }).join('');
-    }
+    const pistaTxt = ah.pista ? ` · Pista: "${ah.pista}"` : '';
+    const autorTxt = ah.autor ? ` · Propuesta por: ${ah.autor}` : '';
+    document.getElementById('infoAhorcado').textContent = `Errores: ${erroresAh}/6${pistaTxt}${autorTxt}`;
+
+    const disp = Array.isArray(ah.display) ? ah.display : [];
+    document.getElementById('slotsAhorcado').innerHTML = disp.length
+      ? disp.map((ch) => ch === ' ' ? '<span style="width:14px;"></span>' : `<span class="slot-let">${escapeHtml(ch)}</span>`).join('')
+      : '<span class="muted">Propón una palabra o genera una aleatoria para empezar.</span>';
+
+    const usadas = new Set(Array.isArray(ah.letras) ? ah.letras : []);
+    document.getElementById('letrasAhorcado').innerHTML = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('').map((l) => {
+      const dis = usadas.has(l) || ah.estado !== 'jugando';
+      return `<button type="button" class="btn-letra" ${dis ? 'disabled' : ''} onclick="enviarAccion('ahorcado_letra',{letra:'${l}'})">${l}</button>`;
+    }).join('');
 
     const ppt = data.ppt || {};
-    const r1 = document.getElementById('rolPpt1');
-    const r2 = document.getElementById('rolPpt2');
-    if (r1) r1.className = 'rol-card' + (ppt.mi_rol === 'J1' ? ' activo' : '');
-    if (r2) r2.className = 'rol-card' + (ppt.mi_rol === 'J2' ? ' activo' : '');
     document.getElementById('apPpt1').textContent = (ppt.ap1 || 'Jugador 1') + (ppt.mi_rol === 'J1' ? ' (Tú)' : '');
     document.getElementById('apPpt2').textContent = (ppt.ap2 || 'Jugador 2') + (ppt.mi_rol === 'J2' ? ' (Tú)' : '');
     document.getElementById('estPpt1').textContent = ppt.resultado
       ? `Eligió: ${ppt.j1_jugada || '—'} · Pts: ${Number(ppt.p1 || 0)}`
-      : (ppt.j1_eligio ? 'Elección lista (oculta)' : (ppt.ocupado1 ? 'Pensando...' : 'Libre para tomar'));
+      : (ppt.j1_eligio ? 'Elección lista' : 'Esperando...');
     document.getElementById('estPpt2').textContent = ppt.resultado
       ? `Eligió: ${ppt.j2_jugada || '—'} · Pts: ${Number(ppt.p2 || 0)}`
-      : (ppt.j2_eligio ? 'Elección lista (oculta)' : (ppt.ocupado2 ? 'Pensando...' : 'Libre para tomar'));
+      : (ppt.j2_eligio ? 'Elección lista' : 'Esperando...');
 
     const min = data.minas || {};
-    const mr1 = document.getElementById('rolMinas1');
-    const mr2 = document.getElementById('rolMinas2');
-    if (mr1) mr1.className = 'rol-card' + (min.mi_rol === 'J1' ? ' activo' : '') + (min.turno === 'J1' && min.estado === 'jugando' ? ' turno-ahora' : '');
-    if (mr2) mr2.className = 'rol-card' + (min.mi_rol === 'J2' ? ' activo' : '') + (min.turno === 'J2' && min.estado === 'jugando' ? ' turno-ahora' : '');
     document.getElementById('apMinas1').textContent = (min.ap1 || 'Jugador 1') + (min.mi_rol === 'J1' ? ' (Tú)' : '');
     document.getElementById('apMinas2').textContent = (min.ap2 || 'Jugador 2') + (min.mi_rol === 'J2' ? ' (Tú)' : '');
-    document.getElementById('estMinas1').textContent = `Seguras: ${Number(min.aciertos1 || 0)}` + (min.inicia === 'J1' ? ' · Abre ronda' : '');
-    document.getElementById('estMinas2').textContent = `Seguras: ${Number(min.aciertos2 || 0)}` + (min.inicia === 'J2' ? ' · Abre ronda' : '');
+    document.getElementById('estMinas1').textContent = `Seguras: ${Number(min.aciertos1 || 0)}` + (min.inicia === 'J1' ? ' · Abre' : '');
+    document.getElementById('estMinas2').textContent = `Seguras: ${Number(min.aciertos2 || 0)}` + (min.inicia === 'J2' ? ' · Abre' : '');
 
-    const tMin = document.getElementById('turnoMinasTexto');
-    if (tMin) {
-      const nomT = min.turno === 'J1' ? (min.ap1 || 'Jugador 1') : (min.ap2 || 'Jugador 2');
-      tMin.textContent = min.estado === 'jugando'
-        ? `Turno actual: ${nomT} (${min.turno}) · Minas ocultas: ${Number(min.total_minas || MINAS_TOTAL_JS)}`
-        : `Partida finalizada · Ganador: ${min.ganador || '—'}`;
-    }
+    const nomT = min.turno === 'J1' ? (min.ap1 || 'Jugador 1') : (min.ap2 || 'Jugador 2');
+    document.getElementById('turnoMinasTexto').textContent = min.estado === 'jugando'
+      ? `Turno actual: ${nomT} (${min.turno}) · Minas: ${Number(min.total_minas || MINAS_TOTAL_JS)}`
+      : `Partida finalizada · Ganador: ${min.ganador || '—'}`;
 
     const gMin = document.getElementById('gridMinas');
     if (gMin && Array.isArray(min.celdas)) {
       gMin.innerHTML = min.celdas.map((c) => {
-        const cls = 'celda-m'
-          + (c.revelada ? ' rev' : '')
-          + (c.mina ? ' mina' : '')
-          + (c.dueno === 'J1' ? ' due-j1' : (c.dueno === 'J2' ? ' due-j2' : ''));
+        const cls = 'celda-m' + (c.revelada ? ' rev' : '') + (c.mina ? ' mina' : '') + (c.dueno === 'J1' ? ' due-j1' : (c.dueno === 'J2' ? ' due-j2' : ''));
         return `<button type="button" class="${cls}" ${c.disabled ? 'disabled' : ''} onclick="accionMina(${Number(c.idx)})">${escapeHtml(c.texto)}</button>`;
       }).join('');
     }
 
     const reglasBox = document.getElementById('reglasBox');
     if (reglasBox) {
-      if (juego === 'ahorcado') {
-        reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Cada letra incorrecta dibuja una parte del cuerpo hasta 6 errores. Si adivinas la palabra ganas; si fallas 6 veces gana quien propuso la palabra.</p>`;
-      } else if (juego === 'ppt') {
-        reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Jugador 1 y Jugador 2 tienen puestos fijos. Piedra vence a Tijera, Tijera vence a Papel, Papel vence a Piedra.</p>`;
-      } else if (juego === 'minas') {
-        reglasBox.innerHTML = `<p class="muted"><strong>Buscaminas Duelo (+${PTS_MINAS} pts):</strong> Duelo por turnos con salida alternada entre J1 y J2. Si abres una mina pierde la ronda y gana el rival.</p>`;
-      } else {
-        reglasBox.innerHTML = `<p class="muted"><strong>${escapeHtml(NOMBRES_MODO[modo] || 'Modo')}:</strong> ${escapeHtml(REGLAS_MODO[modo] || '')}</p>`;
-      }
+      if (juego === 'ahorcado') reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Cada falla dibuja una parte del cuerpo.</p>`;
+      else if (juego === 'ppt') reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Piedra vence a Tijera, Tijera a Papel y Papel a Piedra.</p>`;
+      else if (juego === 'minas') reglasBox.innerHTML = `<p class="muted"><strong>Buscaminas Duelo (+${PTS_MINAS} pts):</strong> Alterna salida entre J1 y J2. Detonar una mina da la victoria al rival.</p>`;
+      else reglasBox.innerHTML = `<p class="muted"><strong>${escapeHtml(NOMBRES_MODO[modo] || 'Modo')}:</strong> ${escapeHtml(REGLAS_MODO[modo] || '')}</p>`;
     }
 
     const inpAp = document.getElementById('inputApuesta');
-    if (inpAp && document.activeElement !== inpAp && typeof data.apuesta === 'string') {
-      inpAp.value = data.apuesta;
-    }
+    if (inpAp && document.activeElement !== inpAp && typeof data.apuesta === 'string') inpAp.value = data.apuesta;
 
-    const apDisp = document.getElementById('apuestaDisplay');
-    if (apDisp) {
-      apDisp.innerHTML = data.apuesta
-        ? `<div class="banner-estado" style="margin:0;">Apuesta: “${escapeHtml(data.apuesta)}”</div>`
-        : '<span class="muted">Sin apuesta anotada.</span>';
-    }
+    document.getElementById('apuestaDisplay').innerHTML = data.apuesta
+      ? `<div class="banner-estado" style="margin:0;">Apuesta: “${escapeHtml(data.apuesta)}”</div>`
+      : '<span class="muted">Sin apuesta anotada.</span>';
 
-    const rachaBox = document.getElementById('rachaBox');
-    if (rachaBox) {
-      rachaBox.innerHTML = (data.racha && data.racha.quien)
-        ? `<span class="pill-creator">🔥 Racha: ${escapeHtml(data.racha.quien)} (${Number(data.racha.num)} seguidas)</span>`
-        : '';
-    }
+    document.getElementById('rachaBox').innerHTML = (data.racha && data.racha.quien)
+      ? `<span class="pill-creator">🔥 Racha: ${escapeHtml(data.racha.quien)} (${Number(data.racha.num)} seguidas)</span>`
+      : '';
 
-    const histBox = document.getElementById('historialBox');
-    if (histBox) {
-      const hList = Array.isArray(data.historial) ? data.historial : [];
-      histBox.innerHTML = hList.length
-        ? hList.map((item) => `<li class="hist-item"><span>${escapeHtml(item)}</span></li>`).join('')
-        : '<li class="hist-item"><span class="muted">Sin movimientos registrados aún.</span></li>';
-    }
+    const hList = Array.isArray(data.historial) ? data.historial : [];
+    document.getElementById('historialBox').innerHTML = hList.length
+      ? hList.map((item) => `<li class="hist-item"><span>${escapeHtml(item)}</span></li>`).join('')
+      : '<li class="hist-item"><span class="muted">Sin movimientos registrados aún.</span></li>';
   }
 
   renderizarTodo(estadoActual);
-
-  setInterval(() => {
-    if (!estadoActual || estadoActual.juego !== 'triqui' || estadoActual.modo !== 'infinito' || estadoActual.ganador || estadoActual.empate) {
-      return;
-    }
-    if (!Array.isArray(estadoActual.restantes)) return;
-    let cambioLocal = false;
-    estadoActual.restantes = estadoActual.restantes.map((val, idx) => {
-      if (typeof val === 'number' && val > 0) {
-        cambioLocal = true;
-        return val - 1;
-      }
-      if (val === 0 && estadoActual.marcas?.[idx]) {
-        cambioLocal = true;
-        estadoActual.marcas[idx] = '';
-        return null;
-      }
-      return val;
-    });
-    if (cambioLocal) {
-      renderizarTodo(estadoActual);
-    }
-  }, 1000);
 
   async function consultarEstado() {
     if (enviandoAccion || consultando) return;
@@ -2851,7 +2247,6 @@ function formatearComparativaMensual(array $v): string {
         ultimoEstado = data.actualizado;
         estadoActual = data;
         renderizarTodo(data);
-        activarRafaga(3000);
       }
     } catch (e) {
     } finally {
@@ -2859,20 +2254,9 @@ function formatearComparativaMensual(array $v): string {
     }
   }
 
-  let ultimaConsulta = 0;
-  setInterval(() => {
-    const ahoraMs = Date.now();
-    const enRafaga = (ahoraMs < rafagaHastaMs)
-      || (estadoActual?.juego === 'ppt')
-      || (estadoActual?.juego === 'minas')
-      || (estadoActual?.juego === 'triqui' && estadoActual?.modo === 'infinito');
-    const intervalo = enRafaga ? 600 : 1600;
-    if ((ahoraMs - ultimaConsulta) >= intervalo) {
-      ultimaConsulta = ahoraMs;
-      consultarEstado();
-    }
-  }, 250);
+  setInterval(consultarEstado, 1500);
 })();
 </script>
 </body>
-</html>                     
+</html>
+               
