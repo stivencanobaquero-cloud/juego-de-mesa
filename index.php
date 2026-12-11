@@ -167,12 +167,14 @@ function obtenerJugadorId(): string {
         return $raw;
     }
     $nuevo = bin2hex(random_bytes(12));
-    setcookie('jg_uid', $nuevo, [
-        'expires' => time() + 86400 * 30,
-        'path' => '/',
-        'samesite' => 'Lax',
-        'httponly' => false,
-    ]);
+    if (!headers_sent()) {
+        setcookie('jg_uid', $nuevo, [
+            'expires' => time() + 86400 * 30,
+            'path' => '/',
+            'samesite' => 'Lax',
+            'httponly' => false,
+        ]);
+    }
     $_COOKIE['jg_uid'] = $nuevo;
     return $nuevo;
 }
@@ -775,7 +777,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             iniciarTransaccionSegura($pdo);
             $nuevoCod = crearSala($pdo, $juegoIni, $modoIni, 1);
             $pdo->commit();
-            header('Location: ?sala=' . urlencode($nuevoCod) . '&inicio=1');
+            header('Location: ?sala=' . urlencode($nuevoCod));
             exit;
         }
 
@@ -1465,7 +1467,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $codigoSala = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($_GET['sala'] ?? '')));
-$mostrarInicio = ($codigoSala === '') || (isset($_GET['inicio']) && $_GET['inicio'] === '1');
+$mostrarInicio = ($codigoSala === '');
 $salaActual = null;
 
 if ($codigoSala !== '') {
@@ -1524,12 +1526,12 @@ function formatearComparativaMensual(array $v): string {
   <title><?= $salaActual ? 'Sala ' . htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') . ' · Arena Multijugador' : 'Arena Multijugador' ?></title>
   <style>
     :root {
-      --bg: #070b12;
-      --card: rgba(16, 23, 36, 0.92);
-      --card-2: rgba(24, 34, 52, 0.92);
-      --line: #283650;
-      --txt: #f1f5fb;
-      --muted: #98a8c4;
+      --bg: #060910;
+      --card: rgba(15, 22, 36, 0.94);
+      --card-2: rgba(23, 33, 52, 0.95);
+      --line: #273652;
+      --txt: #f3f6fc;
+      --muted: #96a7c5;
       --accent: #38bdf8;
       --accent-2: #22c55e;
       --gold: #f59e0b;
@@ -1541,10 +1543,14 @@ function formatearComparativaMensual(array $v): string {
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background:
-        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 36%),
-        radial-gradient(circle at 85% 15%, rgba(245, 158, 11, 0.11), transparent 34%),
-        linear-gradient(180deg, #0b111c 0%, var(--bg) 100%);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 75% 45% at 12% 0%, rgba(56, 189, 248, 0.16), transparent 60%),
+        radial-gradient(ellipse 65% 40% at 88% 8%, rgba(245, 158, 11, 0.13), transparent 58%),
+        linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(180deg, #0a101b 0%, #070b13 55%, #05080e 100%);
+      background-size: auto, auto, 32px 32px, 32px 32px, auto;
       color: var(--txt);
       min-height: 100vh;
     }
@@ -1564,7 +1570,7 @@ function formatearComparativaMensual(array $v): string {
       border: 1px solid var(--line);
       border-radius: 16px;
       margin-bottom: 18px;
-      backdrop-filter: blur(8px);
+      backdrop-filter: blur(10px);
     }
     .brand-title {
       font-size: 1.18rem;
@@ -1609,12 +1615,12 @@ function formatearComparativaMensual(array $v): string {
       border: 1px solid var(--line);
       border-radius: 18px;
       padding: 18px;
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
     }
     .card + .card { margin-top: 16px; }
     .ad-box {
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.10), rgba(56, 189, 248, 0.08));
-      border: 1px dashed rgba(245, 158, 11, 0.45);
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.11), rgba(56, 189, 248, 0.08));
+      border: 1px dashed rgba(245, 158, 11, 0.48);
       border-radius: 16px;
       padding: 14px 16px;
       margin-top: 16px;
@@ -1876,7 +1882,7 @@ function formatearComparativaMensual(array $v): string {
     <div class="row">
       <input id="inputApodo" class="input" type="text" maxlength="20" placeholder="Tu apodo (opcional)" style="width:185px;" />
       <?php if ($salaActual): ?>
-        <a class="btn btn-sec" href="?inicio=1">Inicio</a>
+        <a class="btn btn-sec" href="?">Inicio</a>
         <button type="button" class="btn btn-sec" onclick="copiarCodigo()">Sala <?= htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') ?></button>
       <?php endif; ?>
     </div>
