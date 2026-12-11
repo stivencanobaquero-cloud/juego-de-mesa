@@ -1,5 +1,4 @@
-
-      <?php
+<?php
 declare(strict_types=1);
 
 date_default_timezone_set('America/Bogota');
@@ -1470,19 +1469,18 @@ function formatearComparativaMensual(array $v): string {
   <title><?= $salaActual ? 'Sala ' . htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') . ' · Arena Multijugador' : 'Arena Multijugador' ?></title>
   <style>
     :root {
-      --bg: #040711;
-      --surface: rgba(12, 19, 34, 0.90);
-      --surface-strong: rgba(16, 26, 45, 0.97);
-      --surface-tile: rgba(23, 35, 58, 0.95);
-      --border: rgba(110, 145, 198, 0.22);
-      --border-strong: rgba(56, 189, 248, 0.48);
+      --bg: #050814;
+      --surface: rgba(13, 21, 38, 0.90);
+      --surface-elevated: rgba(19, 30, 54, 0.96);
+      --surface-tile: rgba(24, 38, 66, 0.94);
+      --border: rgba(128, 162, 216, 0.20);
+      --border-strong: rgba(56, 189, 248, 0.45);
       --txt: #f5f8fd;
-      --muted: #9bacc9;
+      --muted: #9eb0cc;
       --cyan: #38bdf8;
-      --indigo: #818cf8;
+      --rose: #fb7185;
       --emerald: #22c55e;
       --amber: #f59e0b;
-      --rose: #fb7185;
       --danger: #ef4444;
     }
     * { box-sizing: border-box; }
@@ -1492,29 +1490,30 @@ function formatearComparativaMensual(array $v): string {
       color: var(--txt);
       min-height: 100vh;
       background:
-        radial-gradient(circle at 10% 6%, rgba(56, 189, 248, 0.22), transparent 36%),
-        radial-gradient(circle at 88% 10%, rgba(129, 140, 248, 0.20), transparent 38%),
-        radial-gradient(circle at 50% 95%, rgba(34, 197, 94, 0.08), transparent 45%),
-        linear-gradient(180deg, #080e1c 0%, #050913 58%, #03050b 100%);
+        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.20), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(251, 113, 133, 0.14), transparent 38%),
+        radial-gradient(circle at 52% 94%, rgba(34, 197, 94, 0.09), transparent 44%),
+        linear-gradient(180deg, #090f1f 0%, #060a14 56%, #04070e 100%);
     }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 16px 60px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
       padding: 15px 22px;
-      background: linear-gradient(180deg, rgba(19, 31, 53, 0.96), rgba(13, 21, 37, 0.96));
+      background: var(--surface-elevated);
       border: 1px solid var(--border);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      border-bottom: 2px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
       border-radius: 20px; margin-bottom: 22px;
     }
     .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .brand-logo {
+    .brand-mark {
       width: 36px; height: 36px; border-radius: 11px;
-      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      background: linear-gradient(135deg, var(--cyan), var(--emerald));
+      color: #051018; font-weight: 900; font-size: 0.95rem;
       display: inline-flex; align-items: center; justify-content: center;
-      font-weight: 900; color: #050811; font-size: 1rem;
-      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+      box-shadow: 0 6px 16px rgba(56, 189, 248, 0.25);
     }
-    .brand-title { font-size: 1.22rem; font-weight: 800; letter-spacing: -0.01em; }
+    .brand-title { font-size: 1.24rem; font-weight: 800; letter-spacing: -0.01em; }
     .pill-creator {
       display: inline-flex; align-items: center; gap: 6px;
       background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.36);
@@ -1522,39 +1521,39 @@ function formatearComparativaMensual(array $v): string {
     }
     .pill-vistas {
       display: inline-flex; align-items: center; gap: 6px;
-      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.36);
-      color: #fde68a; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+      background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.36);
+      color: #bbf7d0; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
     }
     .grid-main { display: grid; grid-template-columns: 1.58fr 1fr; gap: 22px; align-items: start; }
     @media (max-width: 880px) { .grid-main { grid-template-columns: 1fr; } }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
       border-radius: 22px;
       padding: 22px;
     }
     .card + .card { margin-top: 18px; }
     .card-header {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
     }
+    .divider { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
     .ads-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
-      margin-top: 10px;
+      margin-top: 12px;
     }
-    .ad-media-item {
+    .ad-media-card {
       background: var(--surface-tile);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 15px;
       padding: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      overflow: hidden;
     }
-    .ad-media-item img,
-    .ad-media-item video {
+    .ad-media-card img,
+    .ad-media-card video {
       width: 100%;
       max-height: 260px;
       border-radius: 10px;
@@ -1562,12 +1561,12 @@ function formatearComparativaMensual(array $v): string {
       display: block;
     }
     .ad-box {
-      background: rgba(245, 158, 11, 0.08); border: 1px dashed rgba(245, 158, 11, 0.42);
+      background: rgba(56, 189, 248, 0.08); border: 1px dashed rgba(56, 189, 248, 0.38);
       border-radius: 16px; padding: 14px 16px; margin-top: 20px;
     }
     .ad-tag {
       display: inline-block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
-      color: #fde68a; background: rgba(245, 158, 11, 0.2); border-radius: 999px; padding: 2px 9px; margin-bottom: 6px;
+      color: #bae6fd; background: rgba(56, 189, 248, 0.18); border-radius: 999px; padding: 3px 9px; margin-bottom: 6px;
     }
     h1, h2, h3 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; letter-spacing: -0.01em; }
@@ -1588,7 +1587,7 @@ function formatearComparativaMensual(array $v): string {
     }
     .btn:hover { filter: brightness(1.08); }
     .btn:active { transform: translateY(1px); }
-    .btn-primary { background: linear-gradient(135deg, #0284c7, #4f46e5); }
+    .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); }
     .btn-ok { background: linear-gradient(135deg, #16a34a, #059669); }
     .btn-gold { background: linear-gradient(135deg, #d97706, #b45309); }
     .btn-sec { background: var(--surface-tile); border-color: var(--border); }
@@ -1598,8 +1597,8 @@ function formatearComparativaMensual(array $v): string {
       color: #fecaca; padding: 12px 16px; border-radius: 14px; margin-bottom: 16px; font-size: 0.92rem;
     }
     .banner-estado {
-      background: rgba(56, 189, 248, 0.13); border: 1px solid var(--border-strong);
-      border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; font-weight: 700;
+      background: rgba(34, 197, 94, 0.13); border: 1px solid rgba(34, 197, 94, 0.42);
+      color: #dcfce7; border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; font-weight: 700;
     }
     .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
     .score-box {
@@ -1607,13 +1606,13 @@ function formatearComparativaMensual(array $v): string {
     }
     .score-box.j1 { border-top: 3px solid var(--cyan); }
     .score-box.j2 { border-top: 3px solid var(--rose); }
-    .score-box.emp { border-top: 3px solid var(--amber); }
+    .score-box.emp { border-top: 3px solid var(--emerald); }
     .score-box .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .score-box .val { font-size: 1.5rem; font-weight: 900; margin-top: 4px; }
     .roles-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
     .rol-card { background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px; }
     .rol-card.activo { border-color: var(--cyan); }
-    .rol-card.turno-ahora { background: rgba(56, 189, 248, 0.11); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25); }
+    .rol-card.turno-ahora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.10); }
     .triqui-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; max-width: 360px; margin: 18px auto; }
     .celda-t {
       aspect-ratio: 1 / 1; border-radius: 16px; border: 1px solid var(--border);
@@ -1624,7 +1623,7 @@ function formatearComparativaMensual(array $v): string {
     .celda-t:hover { border-color: var(--border-strong); }
     .celda-t.ficha-x { color: var(--cyan); }
     .celda-t.ficha-o { color: var(--rose); }
-    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.15); }
+    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.16); }
     .ttl-chip { position: absolute; bottom: 6px; right: 9px; font-size: 0.72rem; font-weight: 800; color: var(--amber); }
 
     .ahorcado-stage {
@@ -1657,6 +1656,7 @@ function formatearComparativaMensual(array $v): string {
       padding: 18px 10px; border-radius: 15px; border: 1px solid var(--border);
       background: var(--surface-tile); color: var(--txt); font-size: 1rem; font-weight: 800; cursor: pointer;
     }
+    .btn-ppt:hover { border-color: var(--cyan); }
     .minas-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; max-width: 390px; margin: 14px auto; }
     .celda-m {
       aspect-ratio: 1 / 1; border-radius: 11px; border: 1px solid var(--border);
@@ -1674,7 +1674,7 @@ function formatearComparativaMensual(array $v): string {
     }
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: #0d1526; color: var(--txt);
-      border: 1px solid var(--cyan); padding: 10px 15px; border-radius: 12px; font-weight: 700;
+      border: 1px solid var(--emerald); padding: 10px 15px; border-radius: 12px; font-weight: 700;
       opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 99;
     }
     .toast.show { opacity: 1; }
@@ -1684,7 +1684,7 @@ function formatearComparativaMensual(array $v): string {
 <div class="wrap">
   <header class="topbar">
     <div class="brand-group">
-      <span class="brand-logo">AM</span>
+      <span class="brand-mark">AM</span>
       <span class="brand-title">Arena Multijugador</span>
       <span class="pill-creator">Creador: Stiven Cano</span>
       <span id="vistasMensualesBadge" class="pill-vistas">Vistas: <?= htmlspecialchars(formatearComparativaMensual($vistasMensuales), ENT_QUOTES, 'UTF-8') ?></span>
@@ -1706,10 +1706,14 @@ function formatearComparativaMensual(array $v): string {
   <?php if ($mostrarInicio || !$salaActual): ?>
     <div class="grid-main">
       <section class="card">
-        <h1>Crear o entrar a una sala</h1>
-        <p class="muted">Abre una sala nueva eligiendo juego y modo, o escribe el código de una sala ya creada.</p>
+        <div class="card-header">
+          <div>
+            <h1 style="margin-bottom:4px;">Crear o entrar a una sala</h1>
+            <p class="muted" style="margin:0;">Abre una sala nueva eligiendo juego y modo, o escribe el código de una sala ya creada.</p>
+          </div>
+        </div>
 
-        <form method="POST" class="row" style="margin-top:16px;" onsubmit="return prepararForm(this);">
+        <form method="POST" class="row" onsubmit="return prepararForm(this);">
           <input type="hidden" name="accion" value="crear_sala" />
           <input type="hidden" name="apodo" value="" />
           <input type="hidden" name="uid" value="" />
@@ -1726,7 +1730,7 @@ function formatearComparativaMensual(array $v): string {
           <button type="submit" class="btn btn-primary">Crear sala</button>
         </form>
 
-        <hr style="border:0;border-top:1px solid var(--border);margin:20px 0;" />
+        <hr class="divider" />
 
         <form method="POST" class="row" onsubmit="return prepararForm(this);">
           <input type="hidden" name="accion" value="entrar_codigo" />
@@ -1976,7 +1980,7 @@ function formatearComparativaMensual(array $v): string {
       <div class="ads-grid">
         <?php foreach ($archivosAds as $item): ?>
           <?php $urlMedia = 'ads/' . rawurlencode($item['archivo']); ?>
-          <div class="ad-media-item">
+          <div class="ad-media-card">
             <?php if (in_array($item['ext'], ['mp4', 'webm'], true)): ?>
               <video src="<?= htmlspecialchars($urlMedia, ENT_QUOTES, 'UTF-8') ?>" controls muted loop playsinline></video>
             <?php else: ?>
@@ -2331,4 +2335,4 @@ function formatearComparativaMensual(array $v): string {
 })();
 </script>
 </body>
-</html>         
+</html>
