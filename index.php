@@ -1,4 +1,5 @@
-<?php
+
+      <?php
 declare(strict_types=1);
 
 date_default_timezone_set('America/Bogota');
@@ -1469,14 +1470,14 @@ function formatearComparativaMensual(array $v): string {
   <title><?= $salaActual ? 'Sala ' . htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') . ' · Arena Multijugador' : 'Arena Multijugador' ?></title>
   <style>
     :root {
-      --bg: #050811;
-      --surface: rgba(13, 20, 34, 0.88);
-      --surface-strong: rgba(18, 28, 46, 0.96);
-      --surface-tile: rgba(24, 36, 58, 0.94);
-      --border: rgba(96, 130, 182, 0.24);
-      --border-strong: rgba(56, 189, 248, 0.45);
-      --txt: #f4f7fc;
-      --muted: #98abc9;
+      --bg: #040711;
+      --surface: rgba(12, 19, 34, 0.90);
+      --surface-strong: rgba(16, 26, 45, 0.97);
+      --surface-tile: rgba(23, 35, 58, 0.95);
+      --border: rgba(110, 145, 198, 0.22);
+      --border-strong: rgba(56, 189, 248, 0.48);
+      --txt: #f5f8fd;
+      --muted: #9bacc9;
       --cyan: #38bdf8;
       --indigo: #818cf8;
       --emerald: #22c55e;
@@ -1491,66 +1492,102 @@ function formatearComparativaMensual(array $v): string {
       color: var(--txt);
       min-height: 100vh;
       background:
-        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.20), transparent 36%),
-        radial-gradient(circle at 86% 12%, rgba(129, 140, 248, 0.18), transparent 38%),
-        linear-gradient(180deg, #090f1d 0%, #060912 65%, #04060c 100%);
+        radial-gradient(circle at 10% 6%, rgba(56, 189, 248, 0.22), transparent 36%),
+        radial-gradient(circle at 88% 10%, rgba(129, 140, 248, 0.20), transparent 38%),
+        radial-gradient(circle at 50% 95%, rgba(34, 197, 94, 0.08), transparent 45%),
+        linear-gradient(180deg, #080e1c 0%, #050913 58%, #03050b 100%);
     }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 56px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 16px 60px; }
     .topbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 14px 20px; background: var(--surface-strong); border: 1px solid var(--border);
-      border-radius: 18px; margin-bottom: 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 15px 22px;
+      background: linear-gradient(180deg, rgba(19, 31, 53, 0.96), rgba(13, 21, 37, 0.96));
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      border-radius: 20px; margin-bottom: 22px;
     }
     .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .brand-logo {
-      width: 34px; height: 34px; border-radius: 10px;
+      width: 36px; height: 36px; border-radius: 11px;
       background: linear-gradient(135deg, var(--cyan), var(--indigo));
       display: inline-flex; align-items: center; justify-content: center;
       font-weight: 900; color: #050811; font-size: 1rem;
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
     }
-    .brand-title { font-size: 1.2rem; font-weight: 800; }
+    .brand-title { font-size: 1.22rem; font-weight: 800; letter-spacing: -0.01em; }
     .pill-creator {
       display: inline-flex; align-items: center; gap: 6px;
-      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.38);
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.36);
       color: #bae6fd; padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
     }
     .pill-vistas {
       display: inline-flex; align-items: center; gap: 6px;
-      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.38);
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.36);
       color: #fde68a; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
     }
-    .grid-main { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; align-items: start; }
+    .grid-main { display: grid; grid-template-columns: 1.58fr 1fr; gap: 22px; align-items: start; }
     @media (max-width: 880px) { .grid-main { grid-template-columns: 1fr; } }
     .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      border-radius: 22px;
+      padding: 22px;
     }
     .card + .card { margin-top: 18px; }
     .card-header {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px;
+    }
+    .ads-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .ad-media-item {
+      background: var(--surface-tile);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ad-media-item img,
+    .ad-media-item video {
+      width: 100%;
+      max-height: 260px;
+      border-radius: 10px;
+      object-fit: cover;
+      display: block;
     }
     .ad-box {
-      background: rgba(245, 158, 11, 0.09); border: 1px dashed rgba(245, 158, 11, 0.45);
-      border-radius: 16px; padding: 14px 16px; margin-top: 18px;
+      background: rgba(245, 158, 11, 0.08); border: 1px dashed rgba(245, 158, 11, 0.42);
+      border-radius: 16px; padding: 14px 16px; margin-top: 20px;
     }
     .ad-tag {
       display: inline-block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
       color: #fde68a; background: rgba(245, 158, 11, 0.2); border-radius: 999px; padding: 2px 9px; margin-bottom: 6px;
     }
     h1, h2, h3 { margin: 0 0 8px; }
-    h1 { font-size: 1.45rem; }
-    h2 { font-size: 1.1rem; }
+    h1 { font-size: 1.45rem; letter-spacing: -0.01em; }
+    h2 { font-size: 1.08rem; letter-spacing: -0.01em; }
     .muted { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .input, select {
       background: var(--surface-tile); color: var(--txt); border: 1px solid var(--border);
-      border-radius: 11px; padding: 10px 13px; font-size: 0.92rem; outline: none;
+      border-radius: 12px; padding: 10px 14px; font-size: 0.92rem; outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .input:focus, select:focus { border-color: var(--cyan); }
+    .input:focus, select:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15); }
     .btn {
-      border: 1px solid transparent; border-radius: 11px; padding: 10px 15px; font-size: 0.9rem;
+      border: 1px solid transparent; border-radius: 12px; padding: 10px 15px; font-size: 0.9rem;
       font-weight: 700; cursor: pointer; color: var(--txt); background: var(--surface-tile);
       text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.12s ease, filter 0.15s ease;
     }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:active { transform: translateY(1px); }
     .btn-primary { background: linear-gradient(135deg, #0284c7, #4f46e5); }
     .btn-ok { background: linear-gradient(135deg, #16a34a, #059669); }
     .btn-gold { background: linear-gradient(135deg, #d97706, #b45309); }
@@ -1558,43 +1595,45 @@ function formatearComparativaMensual(array $v): string {
     .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
     .alert-err {
       background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.5);
-      color: #fecaca; padding: 11px 15px; border-radius: 13px; margin-bottom: 16px; font-size: 0.92rem;
+      color: #fecaca; padding: 12px 16px; border-radius: 14px; margin-bottom: 16px; font-size: 0.92rem;
     }
     .banner-estado {
-      background: rgba(56, 189, 248, 0.14); border: 1px solid var(--border-strong);
-      border-radius: 13px; padding: 12px 15px; margin-bottom: 14px; font-weight: 700;
+      background: rgba(56, 189, 248, 0.13); border: 1px solid var(--border-strong);
+      border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; font-weight: 700;
     }
     .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
     .score-box {
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 12px; text-align: center;
+      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 15px; padding: 12px; text-align: center;
     }
     .score-box.j1 { border-top: 3px solid var(--cyan); }
     .score-box.j2 { border-top: 3px solid var(--rose); }
     .score-box.emp { border-top: 3px solid var(--amber); }
-    .score-box .lbl { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; }
-    .score-box .val { font-size: 1.45rem; font-weight: 900; margin-top: 3px; }
+    .score-box .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .score-box .val { font-size: 1.5rem; font-weight: 900; margin-top: 4px; }
     .roles-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-    .rol-card { background: var(--surface-tile); border: 1px solid var(--border); border-radius: 13px; padding: 10px 13px; }
+    .rol-card { background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px; }
     .rol-card.activo { border-color: var(--cyan); }
-    .rol-card.turno-ahora { background: rgba(56, 189, 248, 0.10); }
-    .triqui-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; max-width: 360px; margin: 16px auto; }
+    .rol-card.turno-ahora { background: rgba(56, 189, 248, 0.11); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25); }
+    .triqui-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; max-width: 360px; margin: 18px auto; }
     .celda-t {
       aspect-ratio: 1 / 1; border-radius: 16px; border: 1px solid var(--border);
       background: var(--surface-tile); color: var(--txt); font-size: 2.25rem; font-weight: 900;
       cursor: pointer; position: relative; display: flex; align-items: center; justify-content: center;
+      transition: border-color 0.15s ease, transform 0.12s ease;
     }
+    .celda-t:hover { border-color: var(--border-strong); }
     .celda-t.ficha-x { color: var(--cyan); }
     .celda-t.ficha-o { color: var(--rose); }
-    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.14); }
+    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.15); }
     .ttl-chip { position: absolute; bottom: 6px; right: 9px; font-size: 0.72rem; font-weight: 800; color: var(--amber); }
 
     .ahorcado-stage {
       display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 15px; padding: 14px; margin: 12px 0;
+      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 16px; padding: 15px; margin: 12px 0;
     }
     .ahorcado-svg-wrap {
       width: 140px; height: 155px; background: #070c17; border: 1px solid var(--border);
-      border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      border-radius: 13px; display: flex; align-items: center; justify-content: center;
     }
     .ahorcado-body-part {
       stroke: var(--rose); stroke-width: 3.5; stroke-linecap: round; fill: none; display: none;
@@ -1605,7 +1644,7 @@ function formatearComparativaMensual(array $v): string {
     .slot-let {
       min-width: 34px; height: 44px; border-bottom: 3px solid var(--cyan);
       display: inline-flex; align-items: center; justify-content: center;
-      background: rgba(13, 20, 34, 0.75); border-radius: 8px 8px 0 0; padding: 0 6px;
+      background: rgba(13, 20, 34, 0.8); border-radius: 8px 8px 0 0; padding: 0 6px;
     }
     .letras-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; margin-top: 10px; }
     .btn-letra {
@@ -1630,7 +1669,7 @@ function formatearComparativaMensual(array $v): string {
     .celda-m.due-j2 { box-shadow: inset 0 -3px 0 var(--rose); }
     .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .rank-item, .hist-item {
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 11px;
+      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 12px;
       padding: 9px 12px; font-size: 0.88rem; display: flex; justify-content: space-between; gap: 8px;
     }
     .toast {
@@ -1913,6 +1952,40 @@ function formatearComparativaMensual(array $v): string {
         </div>
       </aside>
     </div>
+  <?php endif; ?>
+
+  <?php
+  $archivosAds = [];
+  $dirAds = __DIR__ . '/ads';
+  if (is_dir($dirAds)) {
+      foreach (scandir($dirAds) as $archivo) {
+          if ($archivo === '.' || $archivo === '..') continue;
+          $rutaArch = $dirAds . '/' . $archivo;
+          if (!is_file($rutaArch)) continue;
+          $ext = strtolower(pathinfo($archivo, PATHINFO_EXTENSION));
+          if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'webm'], true)) {
+              $archivosAds[] = ['archivo' => $archivo, 'ext' => $ext];
+          }
+      }
+  }
+  ?>
+  <?php if (!empty($archivosAds)): ?>
+    <section class="card" style="margin-top:20px;">
+      <span class="ad-tag">Publicidad</span>
+      <h2 style="margin-bottom:6px;">Destacados y Multimedia</h2>
+      <div class="ads-grid">
+        <?php foreach ($archivosAds as $item): ?>
+          <?php $urlMedia = 'ads/' . rawurlencode($item['archivo']); ?>
+          <div class="ad-media-item">
+            <?php if (in_array($item['ext'], ['mp4', 'webm'], true)): ?>
+              <video src="<?= htmlspecialchars($urlMedia, ENT_QUOTES, 'UTF-8') ?>" controls muted loop playsinline></video>
+            <?php else: ?>
+              <img src="<?= htmlspecialchars($urlMedia, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($item['archivo'], ENT_QUOTES, 'UTF-8') ?>" />
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    </section>
   <?php endif; ?>
 </div>
 
@@ -2258,5 +2331,4 @@ function formatearComparativaMensual(array $v): string {
 })();
 </script>
 </body>
-</html>
-               
+</html>         
