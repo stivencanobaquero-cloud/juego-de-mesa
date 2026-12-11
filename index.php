@@ -1,4 +1,5 @@
-<?php
+
+ <?php
 declare(strict_types=1);
 
 date_default_timezone_set('America/Bogota');
@@ -6,6 +7,8 @@ date_default_timezone_set('America/Bogota');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('Expires: 0');
+
+require_once __DIR__ . '/publicidad.php';
 
 const VIDA_INFINITO_SEG = 15;
 const PUNTOS_VICTORIA_TRIQUI = 3;
@@ -188,6 +191,18 @@ function obtenerJugadorId(): string {
     return $nuevo;
 }
 
+function obtenerIpCliente(): string {
+    $xff = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+    if ($xff !== '') {
+        $partes = explode(',', $xff);
+        $primera = trim((string) ($partes[0] ?? ''));
+        if ($primera !== '') {
+            return $primera;
+        }
+    }
+    return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+}
+
 function limpiarApodo(string $raw): string {
     $limpio = preg_replace('/\s+/u', ' ', trim($raw)) ?? '';
     $limpio = preg_replace('/[^\p{L}\p{N}_\- ]/u', '', $limpio) ?? '';
@@ -219,7 +234,7 @@ function registrarYConsultarVistasMensuales(PDO $pdo, string $uid, int $ahora): 
     $mesAnt = mesAnteriorKey($ahora);
 
     $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
-    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip = obtenerIpCliente();
     $visitanteHash = hash('sha256', $uid . '|' . $ua . '|' . $ip);
 
     $stmtIns = $pdo->prepare('
@@ -918,7 +933,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('Esa casilla ya está ocupada.');
                 }
 
-                // Identidad fija: jugador_x_id = J1, jugador_o_id = J2.
                 $turnoRol = (string) ($sala['turno'] ?? 'J1');
                 if ($turnoRol !== 'J1' && $turnoRol !== 'J2') {
                     $turnoRol = 'J1';
@@ -1089,7 +1103,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $colaONueva = [];
                 $turnoSiguiente = $nuevoInicia;
 
-                // Si es Vs IA y le toca abrir a J2 (IA), la IA ejecuta su primer movimiento automáticamente.
                 if ($modoAct === 'ia' && $nuevoInicia === 'J2') {
                     $iaApertura = calcularJugadaIA($marNueva, (string) ($sala['dificultad'] ?? 'dificil'));
                     if ($iaApertura >= 0) {
@@ -1341,11 +1354,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'c' => $codigoSalaPost,
                 ]);
                 $pdo->commit();
-            } elseif ($accion === 'ppt_siguiente_ronda' || $accion === 'ppt_limpiar') {
+            } elseif ($accion === 'ppt_siguiente_ronda' || $accion === 'ppt_limpiar' || $accion === 'ppt_reset_marcador') {
                 $limpiarRoles = ($accion === 'ppt_limpiar');
+                $resetMarcador = ($accion === 'ppt_reset_marcador');
                 $pdo->prepare('
                     UPDATE salas
                     SET ppt_j1 = "", ppt_j2 = "", ppt_resultado = "",
+                        ppt_p1 = CASE WHEN :rm = 1 THEN 0 ELSE ppt_p1 END,
+                        ppt_p2 = CASE WHEN :rm = 1 THEN 0 ELSE ppt_p2 END,
+                        ppt_empates = CASE WHEN :rm = 1 THEN 0 ELSE ppt_empates END,
                         ppt_id1 = CASE WHEN :lim = 1 THEN "" ELSE ppt_id1 END,
                         ppt_id2 = CASE WHEN :lim = 1 THEN "" ELSE ppt_id2 END,
                         ppt_apodo1 = CASE WHEN :lim = 1 THEN "" ELSE ppt_apodo1 END,
@@ -1353,6 +1370,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         actualizado = :act
                     WHERE codigo = :c
                 ')->execute([
+                    'rm' => $resetMarcador ? 1 : 0,
                     'lim' => $limpiarRoles ? 1 : 0,
                     'act' => max($ahora, (int) $sala['actualizado'] + 1),
                     'c' => $codigoSalaPost,
@@ -1782,8 +1800,21 @@ function formatearComparativaMensual(array $v): string {
       border: 1px solid rgba(245, 158, 11, 0.38);
       border-radius: 999px;
       padding: 2px 9px;
-      margin-bottom: 7px;
+      margin-bottom: 8px;
     }
+    .ad-media {
+      display: block;
+      width: 100%;
+      max-height: 240px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #060912;
+      margin-bottom: 8px;
+    }
+    .ad-caption-title { font-weight: 700; margin-bottom: 2px; }
+    .ad-caption-text { margin: 0; font-size: 0.85rem; }
+
     h1, h2, h3 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; }
     h2 { font-size: 1.1rem; }
@@ -1923,11 +1954,43 @@ function formatearComparativaMensual(array $v): string {
       color: var(--amber);
     }
 
+    .ahorcado-stage {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+      background: var(--surface-tile);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin: 12px 0;
+    }
+    .ahorcado-svg-wrap {
+      width: 150px;
+      height: 165px;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 10, 19, 0.75);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .ahorcado-body-part {
+      stroke: var(--rose);
+      stroke-width: 3.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+      display: none;
+    }
+    .ahorcado-body-part.visible { display: inline; }
+
     .palabra-slots {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin: 14px 0;
+      margin: 10px 0 6px;
       font-size: 1.5rem;
       font-weight: 800;
     }
@@ -1938,7 +2001,7 @@ function formatearComparativaMensual(array $v): string {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: var(--surface-tile);
+      background: rgba(13, 20, 34, 0.75);
       border-radius: 8px 8px 0 0;
       padding: 0 6px;
     }
@@ -2095,11 +2158,7 @@ function formatearComparativaMensual(array $v): string {
           <button type="submit" class="btn btn-ok">Entrar a sala</button>
         </form>
 
-        <div class="ad-box" aria-label="Espacio de publicidad">
-          <span class="ad-tag">Publicidad</span>
-          <h3 style="margin-bottom:4px;">Patrocina tu marca o torneo en Arena Multijugador</h3>
-          <p class="muted" style="margin:0;">Comparte el código de tu sala con tus amigos o aprovecha este espacio para promociones, retos y dinámicas en vivo.</p>
-        </div>
+        <?php renderizarPublicidad('inicio'); ?>
       </section>
 
       <aside>
@@ -2120,11 +2179,7 @@ function formatearComparativaMensual(array $v): string {
           <?php endif; ?>
         </div>
 
-        <div class="ad-box" aria-label="Anuncio lateral">
-          <span class="ad-tag">Patrocinado</span>
-          <div style="font-weight:700;margin-bottom:4px;">Duelos rápidos con salida alternada</div>
-          <p class="muted" style="margin:0;">Una ronda abre J1 y la siguiente abre J2 (o la IA). Compite por el primer puesto del Top 10 semanal.</p>
-        </div>
+        <?php renderizarPublicidad('lateral'); ?>
       </aside>
     </div>
   <?php else: ?>
@@ -2214,8 +2269,33 @@ function formatearComparativaMensual(array $v): string {
             <button type="button" class="btn btn-primary" onclick="definirPalabraAh()">Proponer palabra</button>
             <button type="button" class="btn btn-ok" onclick="enviarAccion('ahorcado_aleatoria', {})">Aleatoria</button>
           </div>
-          <div id="infoAhorcado" class="muted"></div>
-          <div id="slotsAhorcado" class="palabra-slots"></div>
+
+          <div class="ahorcado-stage">
+            <div class="ahorcado-svg-wrap">
+              <svg viewBox="0 0 140 155" width="136" height="150" aria-label="Dibujo de Ahorcado">
+                <!-- Horca base -->
+                <line x1="16" y1="142" x2="88" y2="142" stroke="#98abc9" stroke-width="4" stroke-linecap="round" />
+                <line x1="44" y1="142" x2="44" y2="16" stroke="#98abc9" stroke-width="4" stroke-linecap="round" />
+                <line x1="44" y1="16" x2="98" y2="16" stroke="#98abc9" stroke-width="4" stroke-linecap="round" />
+                <line x1="98" y1="16" x2="98" y2="34" stroke="#98abc9" stroke-width="3" stroke-linecap="round" />
+                <!-- Partes progresivas según errores (1 a 6) -->
+                <circle id="ahPart1" class="ahorcado-body-part" cx="98" cy="48" r="14" />
+                <line id="ahPart2" class="ahorcado-body-part" x1="98" y1="62" x2="98" y2="100" />
+                <line id="ahPart3" class="ahorcado-body-part" x1="98" y1="72" x2="78" y2="90" />
+                <line id="ahPart4" class="ahorcado-body-part" x1="98" y1="72" x2="118" y2="90" />
+                <line id="ahPart5" class="ahorcado-body-part" x1="98" y1="100" x2="80" y2="126" />
+                <line id="ahPart6" class="ahorcado-body-part" x1="98" y1="100" x2="116" y2="126" />
+              </svg>
+            </div>
+            <div style="flex:1;min-width:200px;">
+              <div id="infoAhorcado" class="muted"></div>
+              <div id="slotsAhorcado" class="palabra-slots"></div>
+              <div id="ahAccionesRonda" style="margin-top:8px;display:none;">
+                <button type="button" class="btn btn-ok" onclick="enviarAccion('ahorcado_aleatoria', {})">Nueva palabra aleatoria</button>
+              </div>
+            </div>
+          </div>
+
           <div id="letrasAhorcado" class="letras-grid"></div>
         </div>
 
@@ -2238,6 +2318,7 @@ function formatearComparativaMensual(array $v): string {
           </div>
           <div class="row">
             <button type="button" class="btn btn-ok" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda (mismos jugadores)</button>
+            <button type="button" class="btn btn-sec" onclick="enviarAccion('ppt_reset_marcador', {})">Reiniciar marcador PPT</button>
             <button type="button" class="btn btn-danger" onclick="enviarAccion('ppt_limpiar', {})">Liberar puestos J1/J2</button>
           </div>
         </div>
@@ -2268,10 +2349,7 @@ function formatearComparativaMensual(array $v): string {
           <div id="gridMinas" class="minas-grid"></div>
         </div>
 
-        <div class="ad-box" aria-label="Publicidad en sala">
-          <span class="ad-tag">Publicidad</span>
-          <p class="muted" style="margin:0;">Espacio promocional de la sala · Comparte el enlace de arriba para invitar a tu rival.</p>
-        </div>
+        <?php renderizarPublicidad('sala'); ?>
       </section>
 
       <aside>
@@ -2574,7 +2652,6 @@ function formatearComparativaMensual(array $v): string {
       banner.style.display = 'none';
     }
 
-    // Tarjetas de identidad fija J1/J2 en Triqui
     const tr1 = document.getElementById('rolTriqui1');
     const tr2 = document.getElementById('rolTriqui2');
     if (tr1) {
@@ -2615,11 +2692,22 @@ function formatearComparativaMensual(array $v): string {
     });
 
     const ah = data.ahorcado || {};
+    const erroresAh = Math.max(0, Math.min(6, Number(ah.errores || 0)));
+    for (let p = 1; p <= 6; p++) {
+      const elPart = document.getElementById('ahPart' + p);
+      if (elPart) {
+        elPart.classList.toggle('visible', p <= erroresAh);
+      }
+    }
+    const ahAccRonda = document.getElementById('ahAccionesRonda');
+    if (ahAccRonda) {
+      ahAccRonda.style.display = (ah.estado === 'gano' || ah.estado === 'perdio') ? '' : 'none';
+    }
     const infoAh = document.getElementById('infoAhorcado');
     if (infoAh) {
       const pistaTxt = ah.pista ? ` · Pista: "${ah.pista}"` : '';
       const autorTxt = ah.autor ? ` · Propuesta por: ${ah.autor}` : '';
-      infoAh.textContent = `Errores: ${Number(ah.errores || 0)}/6${pistaTxt}${autorTxt}`;
+      infoAh.textContent = `Errores: ${erroresAh}/6${pistaTxt}${autorTxt}`;
     }
     const slotsAh = document.getElementById('slotsAhorcado');
     if (slotsAh) {
@@ -2684,7 +2772,7 @@ function formatearComparativaMensual(array $v): string {
     const reglasBox = document.getElementById('reglasBox');
     if (reglasBox) {
       if (juego === 'ahorcado') {
-        reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Quien adivine la palabra gana; si se agotan los intentos, gana quien propuso la palabra.</p>`;
+        reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Cada letra incorrecta dibuja una parte del cuerpo hasta 6 errores. Si adivinas la palabra ganas; si fallas 6 veces gana quien propuso la palabra.</p>`;
       } else if (juego === 'ppt') {
         reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Jugador 1 y Jugador 2 tienen puestos fijos. Piedra vence a Tijera, Tijera vence a Papel, Papel vence a Piedra.</p>`;
       } else if (juego === 'minas') {
@@ -2724,6 +2812,29 @@ function formatearComparativaMensual(array $v): string {
 
   renderizarTodo(estadoActual);
 
+  setInterval(() => {
+    if (!estadoActual || estadoActual.juego !== 'triqui' || estadoActual.modo !== 'infinito' || estadoActual.ganador || estadoActual.empate) {
+      return;
+    }
+    if (!Array.isArray(estadoActual.restantes)) return;
+    let cambioLocal = false;
+    estadoActual.restantes = estadoActual.restantes.map((val, idx) => {
+      if (typeof val === 'number' && val > 0) {
+        cambioLocal = true;
+        return val - 1;
+      }
+      if (val === 0 && estadoActual.marcas?.[idx]) {
+        cambioLocal = true;
+        estadoActual.marcas[idx] = '';
+        return null;
+      }
+      return val;
+    });
+    if (cambioLocal) {
+      renderizarTodo(estadoActual);
+    }
+  }, 1000);
+
   async function consultarEstado() {
     if (enviandoAccion || consultando) return;
     consultando = true;
@@ -2741,9 +2852,6 @@ function formatearComparativaMensual(array $v): string {
         estadoActual = data;
         renderizarTodo(data);
         activarRafaga(3000);
-      } else if (data && data.modo === 'infinito' && data.juego === 'triqui') {
-        estadoActual = data;
-        renderizarTodo(data);
       }
     } catch (e) {
     } finally {
@@ -2767,5 +2875,4 @@ function formatearComparativaMensual(array $v): string {
 })();
 </script>
 </body>
-</html>
-                      
+</html>                     
