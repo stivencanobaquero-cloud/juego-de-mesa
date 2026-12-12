@@ -585,13 +585,16 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
     $ahLetras = json_decode($sala['ahorcado_letras'] ?? '[]', true);
     if (!is_array($ahLetras)) $ahLetras = [];
     $ahEstado = (string) ($sala['ahorcado_estado'] ?? 'esperando');
+    $ahAutorId = (string) ($sala['ahorcado_autor_id'] ?? '');
+    $esAutorAh = ($uidActual !== '' && $ahAutorId !== '' && $uidActual === $ahAutorId);
+
     $ahDisplay = [];
     if ($ahPalabra !== '') {
         $len = mb_strlen($ahPalabra, 'UTF-8');
         for ($i = 0; $i < $len; $i++) {
             $ch = mb_substr($ahPalabra, $i, 1, 'UTF-8');
             if ($ch === ' ') $ahDisplay[] = ' ';
-            elseif ($ahEstado === 'perdio' || $ahEstado === 'gano' || in_array($ch, $ahLetras, true)) $ahDisplay[] = $ch;
+            elseif ($ahEstado === 'perdio' || $ahEstado === 'gano' || $esAutorAh || in_array($ch, $ahLetras, true)) $ahDisplay[] = $ch;
             else $ahDisplay[] = '_';
         }
     }
@@ -676,10 +679,11 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
             ? ['quien' => $rachaQuien, 'num' => $rachaNum]
             : null,
         'ahorcado' => [
-            'palabra' => $ahPalabra,
+            'palabra' => ($ahEstado === 'perdio' || $ahEstado === 'gano' || $esAutorAh) ? $ahPalabra : '',
             'display' => $ahDisplay,
             'pista' => (string) ($sala['ahorcado_pista'] ?? ''),
             'autor' => (string) ($sala['ahorcado_autor'] ?? ''),
+            'es_autor' => $esAutorAh,
             'ganador' => (string) ($sala['ahorcado_ganador'] ?? ''),
             'perdedor' => (string) ($sala['ahorcado_perdedor'] ?? ''),
             'letras' => $ahLetras,
@@ -799,6 +803,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     UPDATE salas
                     SET modo = :m, casillas = :cas, marcas = :mar, tiempos = :tie,
                         cola_x = "[]", cola_o = "[]", turno = "J1", triqui_inicia = "J1", triqui_ficha_j1 = "X",
+                        jugador_x_id = "", jugador_o_id = "", triqui_apodo1 = "", triqui_apodo2 = "",
                         ganador = NULL, linea = "[]", empate = 0, mensaje_final = NULL, actualizado = :act
                     WHERE codigo = :c
                 ')->execute([
@@ -851,10 +856,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $fichaJ1 = 'X';
                 } else {
                     if ($turnoRol === 'J1') {
-                        if ($j1Uid === '') $j1Uid = $uid;
+                        if ($j1Uid === '' && $uid !== $j2Uid) $j1Uid = $uid;
                         if ($apodo !== '') $apT1 = $apodo;
                     } else {
-                        if ($j2Uid === '') $j2Uid = $uid;
+                        if ($j2Uid === '' && $uid !== $j1Uid) $j2Uid = $uid;
                         if ($apodo !== '') $apT2 = $apodo;
                     }
                     $fichaJ1 = (((string) ($sala['triqui_ficha_j1'] ?? 'X')) === 'O') ? 'O' : 'X';
@@ -1037,6 +1042,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ((string) ($sala['ahorcado_estado'] ?? '') !== 'jugando') {
                     throw new RuntimeException('No hay una ronda activa de Ahorcado.');
                 }
+                $autorId = (string) ($sala['ahorcado_autor_id'] ?? '');
+                if ($autorId !== '' && $uid !== '' && $uid === $autorId) {
+                    throw new RuntimeException('Tú propusiste la palabra de esta ronda; otro jugador debe adivinarla.');
+                }
+
                 $letra = normalizarPalabraAhorcado((string) ($_POST['letra'] ?? ''));
                 $letra = mb_substr(str_replace(' ', '', $letra), 0, 1, 'UTF-8');
                 if ($letra === '') throw new RuntimeException('Elige una letra válida.');
@@ -1067,7 +1077,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $perdedorAh = '';
                 $jugadorNom = $apodo !== '' ? $apodo : 'Jugador';
                 $autorNom = (string) ($sala['ahorcado_autor'] ?? 'Retador');
-                $autorId = (string) ($sala['ahorcado_autor_id'] ?? '');
 
                 if ($completa) {
                     $estado = 'gano';
@@ -1238,10 +1247,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nombreActual = $apodo !== '' ? $apodo : '';
 
                 if ($turnoM === 'J1') {
-                    if ($id1 === '') $id1 = $uid;
+                    if ($id1 === '' && $uid !== $id2) $id1 = $uid;
                     if ($nombreActual !== '') $ap1 = $nombreActual;
                 } else {
-                    if ($id2 === '') $id2 = $uid;
+                    if ($id2 === '' && $uid !== $id1) $id2 = $uid;
                     if ($nombreActual !== '') $ap2 = $nombreActual;
                 }
 
@@ -1470,14 +1479,15 @@ function formatearComparativaMensual(array $v): string {
   <style>
     :root {
       --bg: #050814;
-      --surface: rgba(13, 21, 38, 0.90);
-      --surface-elevated: rgba(19, 30, 54, 0.96);
-      --surface-tile: rgba(24, 38, 66, 0.94);
-      --border: rgba(128, 162, 216, 0.20);
-      --border-strong: rgba(56, 189, 248, 0.45);
+      --surface: rgba(13, 21, 38, 0.92);
+      --surface-elevated: rgba(18, 29, 52, 0.98);
+      --surface-tile: rgba(24, 38, 66, 0.95);
+      --border: rgba(128, 162, 216, 0.22);
+      --border-strong: rgba(56, 189, 248, 0.48);
       --txt: #f5f8fd;
       --muted: #9eb0cc;
       --cyan: #38bdf8;
+      --indigo: #818cf8;
       --rose: #fb7185;
       --emerald: #22c55e;
       --amber: #f59e0b;
@@ -1490,9 +1500,9 @@ function formatearComparativaMensual(array $v): string {
       color: var(--txt);
       min-height: 100vh;
       background:
-        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.20), transparent 36%),
-        radial-gradient(circle at 88% 12%, rgba(251, 113, 133, 0.14), transparent 38%),
-        radial-gradient(circle at 52% 94%, rgba(34, 197, 94, 0.09), transparent 44%),
+        radial-gradient(circle at 10% 6%, rgba(56, 189, 248, 0.22), transparent 36%),
+        radial-gradient(circle at 88% 10%, rgba(129, 140, 248, 0.18), transparent 38%),
+        radial-gradient(circle at 52% 95%, rgba(34, 197, 94, 0.09), transparent 44%),
         linear-gradient(180deg, #090f1f 0%, #060a14 56%, #04070e 100%);
     }
     .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
@@ -1501,15 +1511,15 @@ function formatearComparativaMensual(array $v): string {
       padding: 15px 22px;
       background: var(--surface-elevated);
       border: 1px solid var(--border);
-      border-bottom: 2px solid rgba(56, 189, 248, 0.28);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+      border-bottom: 2px solid rgba(56, 189, 248, 0.30);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
       border-radius: 20px; margin-bottom: 22px;
     }
     .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .brand-mark {
       width: 36px; height: 36px; border-radius: 11px;
-      background: linear-gradient(135deg, var(--cyan), var(--emerald));
-      color: #051018; font-weight: 900; font-size: 0.95rem;
+      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      color: #050a14; font-weight: 900; font-size: 0.95rem;
       display: inline-flex; align-items: center; justify-content: center;
       box-shadow: 0 6px 16px rgba(56, 189, 248, 0.25);
     }
@@ -1529,7 +1539,7 @@ function formatearComparativaMensual(array $v): string {
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.30);
       border-radius: 22px;
       padding: 22px;
     }
@@ -1541,23 +1551,27 @@ function formatearComparativaMensual(array $v): string {
     .divider { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
     .ads-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 14px;
       margin-top: 12px;
     }
     .ad-media-card {
-      background: var(--surface-tile);
+      background: #090f1f;
       border: 1px solid var(--border);
       border-radius: 15px;
-      padding: 8px;
+      padding: 10px;
       overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .ad-media-card img,
     .ad-media-card video {
       width: 100%;
-      max-height: 260px;
+      height: auto;
+      max-height: 360px;
       border-radius: 10px;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
     }
     .ad-box {
@@ -1587,7 +1601,7 @@ function formatearComparativaMensual(array $v): string {
     }
     .btn:hover { filter: brightness(1.08); }
     .btn:active { transform: translateY(1px); }
-    .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); }
+    .btn-primary { background: linear-gradient(135deg, #0284c7, #4f46e5); }
     .btn-ok { background: linear-gradient(135deg, #16a34a, #059669); }
     .btn-gold { background: linear-gradient(135deg, #d97706, #b45309); }
     .btn-sec { background: var(--surface-tile); border-color: var(--border); }
@@ -2238,7 +2252,7 @@ function formatearComparativaMensual(array $v): string {
       if (elPart) elPart.classList.toggle('visible', p <= erroresAh);
     }
     const pistaTxt = ah.pista ? ` · Pista: "${ah.pista}"` : '';
-    const autorTxt = ah.autor ? ` · Propuesta por: ${ah.autor}` : '';
+    const autorTxt = ah.autor ? ` · Propuesta por: ${ah.autor}${ah.es_autor ? ' (Tú)' : ''}` : '';
     document.getElementById('infoAhorcado').textContent = `Errores: ${erroresAh}/6${pistaTxt}${autorTxt}`;
 
     const disp = Array.isArray(ah.display) ? ah.display : [];
@@ -2247,8 +2261,9 @@ function formatearComparativaMensual(array $v): string {
       : '<span class="muted">Propón una palabra o genera una aleatoria para empezar.</span>';
 
     const usadas = new Set(Array.isArray(ah.letras) ? ah.letras : []);
+    const bloqueoAutor = Boolean(ah.es_autor) && ah.estado === 'jugando';
     document.getElementById('letrasAhorcado').innerHTML = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('').map((l) => {
-      const dis = usadas.has(l) || ah.estado !== 'jugando';
+      const dis = usadas.has(l) || ah.estado !== 'jugando' || bloqueoAutor;
       return `<button type="button" class="btn-letra" ${dis ? 'disabled' : ''} onclick="enviarAccion('ahorcado_letra',{letra:'${l}'})">${l}</button>`;
     }).join('');
 
@@ -2283,7 +2298,7 @@ function formatearComparativaMensual(array $v): string {
 
     const reglasBox = document.getElementById('reglasBox');
     if (reglasBox) {
-      if (juego === 'ahorcado') reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Cada falla dibuja una parte del cuerpo.</p>`;
+      if (juego === 'ahorcado') reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Quien propone la palabra no puede adivinarla en esa ronda.</p>`;
       else if (juego === 'ppt') reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Piedra vence a Tijera, Tijera a Papel y Papel a Piedra.</p>`;
       else if (juego === 'minas') reglasBox.innerHTML = `<p class="muted"><strong>Buscaminas Duelo (+${PTS_MINAS} pts):</strong> Alterna salida entre J1 y J2. Detonar una mina da la victoria al rival.</p>`;
       else reglasBox.innerHTML = `<p class="muted"><strong>${escapeHtml(NOMBRES_MODO[modo] || 'Modo')}:</strong> ${escapeHtml(REGLAS_MODO[modo] || '')}</p>`;
