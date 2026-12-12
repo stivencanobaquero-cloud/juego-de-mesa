@@ -1872,6 +1872,7 @@ if (!$mostrarInicio && $codigoSala !== '') {
 }
 
 $top10Semanal = obtenerTop10Semana($pdo);
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
