@@ -69,14 +69,25 @@ function obtenerClimaClase(int $ts): string {
     return 'clima-brisa';
 }
 
+function sanitizarMediaUrl(string $raw): string {
+    $url = trim($raw);
+    if ($url === '') return '';
+    if (preg_match('#^(https?://|/|\./|[a-zA-Z0-9_-]+/)[^\s"\'<>]+$#', $url)) {
+        return $url;
+    }
+    return '';
+}
+
 function cargarPromoExterna(): array {
     $defecto = [
-        'insignia' => 'Marca · Canal · Torneo',
+        'insignia' => 'Patrocinio · Marca · Torneo',
         'subtitulo' => 'Actualización rápida sin tocar index.php',
         'titulo' => 'Espacio listo para tu marca, canal o torneo',
-        'texto' => 'Edita el archivo promo.json cuando quieras cambiar este anuncio o enlazar tu comunidad.',
+        'texto' => 'Edita promo.json para agregar imagen, video corto, enlace o promoción.',
         'boton' => 'Ver más',
         'url' => '',
+        'imagen' => '',
+        'video' => '',
     ];
     $rutas = [__DIR__ . '/promo.json', __DIR__ . '/data/promo.json'];
     foreach ($rutas as $ruta) {
@@ -85,13 +96,18 @@ function cargarPromoExterna(): array {
             $data = is_string($raw) ? json_decode($raw, true) : null;
             if (is_array($data)) {
                 $insignia = trim((string) ($data['insignia'] ?? ($data['etiqueta'] ?? $defecto['insignia'])));
+                $imagen = sanitizarMediaUrl((string) ($data['imagen'] ?? ($data['img'] ?? ($data['banner'] ?? ''))));
+                $video = sanitizarMediaUrl((string) ($data['video'] ?? ($data['mp4'] ?? '')));
+                $url = sanitizarMediaUrl((string) ($data['url'] ?? ($data['enlace'] ?? '')));
                 return [
                     'insignia' => $insignia !== '' ? $insignia : $defecto['insignia'],
                     'subtitulo' => trim((string) ($data['subtitulo'] ?? '')),
                     'titulo' => trim((string) ($data['titulo'] ?? $defecto['titulo'])),
                     'texto' => trim((string) ($data['texto'] ?? $defecto['texto'])),
                     'boton' => trim((string) ($data['boton'] ?? $defecto['boton'])) ?: $defecto['boton'],
-                    'url' => trim((string) ($data['url'] ?? '')),
+                    'url' => $url,
+                    'imagen' => $imagen,
+                    'video' => $video,
                 ];
             }
         }
@@ -823,8 +839,8 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
         'mensaje_final' => $sala['mensaje_final'],
         'ahorcado' => [
             'palabra' => ($ahEstado === 'perdio' || $ahEstado === 'gano' || $esAutorAh) ? $ahPalabra : '',
-            'pista' => $ahPista,
-            'autor' => $ahAutor,
+            'pista' => (string) ($sala['ahorcado_pista'] ?? ''),
+            'autor' => (string) ($sala['ahorcado_autor'] ?? ''),
             'es_autor' => $esAutorAh,
             'ganador' => (string) ($sala['ahorcado_ganador'] ?? ''),
             'perdedor' => (string) ($sala['ahorcado_perdedor'] ?? ''),
@@ -962,7 +978,8 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
 
         $juego = in_array($sala['juego'] ?? 'triqui', JUEGOS_VALIDOS, true) ? (string) $sala['juego'] : 'triqui';
         $modo = in_array($sala['modo'] ?? 'decision', MODOS_VALIDOS, true) ? (string) $sala['modo'] : 'decision';
-        $dif = in_array($sala['dificultad'] ?? 'dificil', DIFICULTADES_VALIDAS, true) ? (string) $sala['dificultad'] : 'dificil';
+        $dif = in_array((string) ($sala['dificultad'] ?? 'dificil'), DIFICULTADES_VALIDAS, true)
+            ? (string) $sala['dificultad'] : 'dificil';
         $ptsX = (int) ($sala['puntos_x'] ?? 0);
         $ptsO = (int) ($sala['puntos_o'] ?? 0);
         $empates = (int) ($sala['empates'] ?? 0);
@@ -999,6 +1016,8 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
         $ahPal = (string) ($sala['ahorcado_palabra'] ?? '');
         $ahPis = (string) ($sala['ahorcado_pista'] ?? '');
         $ahAut = (string) ($sala['ahorcado_autor'] ?? '');
+        $ahPista = $ahPis;
+        $ahAutor = $ahAut;
         $ahAutId = (string) ($sala['ahorcado_autor_id'] ?? '');
         $ahGan = (string) ($sala['ahorcado_ganador'] ?? '');
         $ahPer = (string) ($sala['ahorcado_perdedor'] ?? '');
@@ -1109,8 +1128,10 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                         $dTur = 'J2';
                     }
                     if ($juego === 'ahorcado' && $ahPal === '') {
-                        [$ahPal, $ahPis] = palabraAleatoriaAhorcado();
-                        $ahAut = 'IA';
+                        [$ahPal, $ahPista] = palabraAleatoriaAhorcado();
+                        $ahPis = $ahPista;
+                        $ahAutor = 'IA';
+                        $ahAut = $ahAutor;
                         $ahAutId = 'IA_BOT';
                         $ahEst = 'jugando';
                         $ahRonda = max(1, $ahRonda + 1);
@@ -1293,8 +1314,10 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     return ['ok' => false, 'error' => 'Escribe una palabra de al menos 2 letras.', 'status' => 400];
                 }
                 $ahPal = $pal;
-                $ahPis = $pis;
-                $ahAut = $nombreJugador;
+                $ahPista = $pis;
+                $ahPis = $ahPista;
+                $ahAutor = $nombreJugador;
+                $ahAut = $ahAutor;
                 $ahAutId = $uid;
                 $ahGan = '';
                 $ahPer = '';
@@ -1302,12 +1325,14 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $ahErr = 0;
                 $ahEst = 'jugando';
                 $ahRonda += 1;
-                $hist = agregarHistorial($hist, "Ahorcado (R{$ahRonda}): palabra propuesta por {$ahAut}");
+                $hist = agregarHistorial($hist, "Ahorcado (R{$ahRonda}): palabra propuesta por {$ahAutor}");
                 break;
 
             case 'ahorcado_aleatoria':
-                [$ahPal, $ahPis] = palabraAleatoriaAhorcado();
-                $ahAut = $nombreJugador;
+                [$ahPal, $ahPista] = palabraAleatoriaAhorcado();
+                $ahPis = $ahPista;
+                $ahAutor = $nombreJugador;
+                $ahAut = $ahAutor;
                 $ahAutId = $uid;
                 $ahGan = '';
                 $ahPer = '';
@@ -1320,8 +1345,10 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
 
             case 'ahorcado_ia_palabra':
             case 'ahorcado_ia_inicia':
-                [$ahPal, $ahPis] = palabraAleatoriaAhorcado();
-                $ahAut = 'IA';
+                [$ahPal, $ahPista] = palabraAleatoriaAhorcado();
+                $ahPis = $ahPista;
+                $ahAutor = 'IA';
+                $ahAut = $ahAutor;
                 $ahAutId = 'IA_BOT';
                 $ahGan = '';
                 $ahPer = '';
@@ -1365,7 +1392,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 if ($completa) {
                     $ahEst = 'gano';
                     $ahGan = $nombreJugador;
-                    $ahPer = $ahAut ?: 'IA';
+                    $ahPer = $ahAutor ?: 'IA';
                     $ahGanadas += 1;
                     $ptsX += PUNTOS_VICTORIA_AHORCADO;
                     [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ahorcado', $ahGan);
@@ -1373,7 +1400,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     $hist = agregarHistorial($hist, "Ahorcado (R{$ahRonda}): {$ahGan} adivinó \"{$ahPal}\"");
                 } elseif ($ahErr >= 6) {
                     $ahEst = 'perdio';
-                    $ahGan = $ahAut ?: 'IA';
+                    $ahGan = $ahAutor ?: 'IA';
                     $ahPer = $nombreJugador;
                     $ahPerdidas += 1;
                     $ptsO += PUNTOS_VICTORIA_AHORCADO;
@@ -1385,7 +1412,9 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
 
             case 'ahorcado_reiniciar':
                 $ahPal = '';
+                $ahPista = '';
                 $ahPis = '';
+                $ahAutor = '';
                 $ahAut = '';
                 $ahAutId = '';
                 $ahGan = '';
@@ -1728,7 +1757,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
             'tf1' => $fichaJ1,
             'jx' => $jxId, 'jo' => $joId, 'ta1' => $apT1, 'ta2' => $apT2,
             'gan' => $ganador, 'lin' => json_encode($linea), 'emp' => $empate, 'msg' => $msgFinal,
-            'ahp' => $ahPal, 'ahpis' => $ahPis, 'aha' => $ahAut, 'ahaid' => $ahAutId,
+            'ahp' => $ahPal, 'ahpis' => $ahPista, 'aha' => $ahAutor, 'ahaid' => $ahAutId,
             'ahg' => $ahGan, 'ahper' => $ahPer, 'ahl' => json_encode($ahLet, JSON_UNESCAPED_UNICODE),
             'ahe' => $ahErr, 'ahest' => $ahEst, 'ahg2' => $ahGanadas, 'ahp2' => $ahPerdidas, 'ahr' => $ahRonda,
             'pj1' => $pptJ1, 'pj2' => $pptJ2, 'pid1' => $pptId1, 'pid2' => $pptId2,
