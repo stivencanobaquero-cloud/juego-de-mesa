@@ -1,10 +1,21 @@
 {
-  "insignia": "Patrocinio",
-  "subtitulo": "Promoción activa",
-  "titulo": "Título de tu promo",
-  "texto": "Texto corto de lo que promocionas.",
-  "boton": "Ver más",
-  "url": "https://tu-enlace.com",
-  "imagen": "ads/promo1.jpg",
-  "video": ""
+  "directorio": [
+    {
+      "nombre": "Nombre del restaurante o marca",
+      "categoria": "Restaurante / Tienda",
+      "direccion": "Dirección exacta",
+      "telefono": "Teléfono o WhatsApp",
+      "enlace": ""
+    }
+  ],
+  "promociones": [
+    {
+      "insignia": "Patrocinio",
+      "subtitulo": "Oferta especial",
+      "titulo": "Título de la promo",
+      "texto": "Descripción de la promoción",
+      "imagen": "ads/mi-imagen.jpg",
+      "video": "ads/mi-video.mp4",
+    }
+  ]
 }

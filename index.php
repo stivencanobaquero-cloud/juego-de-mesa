@@ -38,13 +38,16 @@ const REGLAS_MODO = [
 ];
 
 const TEMAS_DIARIOS_INICIO = [
-    ['nombre' => 'Aurora Cian', 'a' => 'rgba(56, 189, 248, 0.27)', 'b' => 'rgba(129, 140, 248, 0.22)', 'c' => 'rgba(34, 197, 94, 0.11)', 'acento' => '#38bdf8'],
-    ['nombre' => 'Brasa Ámbar', 'a' => 'rgba(245, 158, 11, 0.26)', 'b' => 'rgba(251, 113, 133, 0.20)', 'c' => 'rgba(56, 189, 248, 0.10)', 'acento' => '#f59e0b'],
-    ['nombre' => 'Bosque Esmeralda', 'a' => 'rgba(16, 185, 129, 0.26)', 'b' => 'rgba(56, 189, 248, 0.19)', 'c' => 'rgba(250, 204, 21, 0.10)', 'acento' => '#10b981'],
-    ['nombre' => 'Nebulosa Violeta', 'a' => 'rgba(168, 85, 247, 0.27)', 'b' => 'rgba(56, 189, 248, 0.21)', 'c' => 'rgba(244, 114, 182, 0.12)', 'acento' => '#a855f7'],
-    ['nombre' => 'Rubí Eléctrico', 'a' => 'rgba(244, 63, 94, 0.25)', 'b' => 'rgba(245, 158, 11, 0.19)', 'c' => 'rgba(129, 140, 248, 0.12)', 'acento' => '#f43f5e'],
-    ['nombre' => 'Laguna Turquesa', 'a' => 'rgba(20, 184, 166, 0.26)', 'b' => 'rgba(99, 102, 241, 0.21)', 'c' => 'rgba(52, 211, 153, 0.11)', 'acento' => '#14b8a6'],
-    ['nombre' => 'Sol Dorado', 'a' => 'rgba(234, 179, 8, 0.25)', 'b' => 'rgba(56, 189, 248, 0.19)', 'c' => 'rgba(251, 146, 60, 0.12)', 'acento' => '#eab308'],
+    ['nombre' => 'Aurora Cian', 'a' => 'rgba(56, 189, 248, 0.29)', 'b' => 'rgba(129, 140, 248, 0.24)', 'c' => 'rgba(34, 197, 94, 0.14)', 'acento' => '#38bdf8', 'borde' => 'rgba(56, 189, 248, 0.34)'],
+    ['nombre' => 'Brasa Ámbar', 'a' => 'rgba(245, 158, 11, 0.28)', 'b' => 'rgba(251, 113, 133, 0.22)', 'c' => 'rgba(250, 204, 21, 0.13)', 'acento' => '#f59e0b', 'borde' => 'rgba(245, 158, 11, 0.34)'],
+    ['nombre' => 'Bosque Esmeralda', 'a' => 'rgba(16, 185, 129, 0.29)', 'b' => 'rgba(56, 189, 248, 0.20)', 'c' => 'rgba(163, 230, 53, 0.13)', 'acento' => '#10b981', 'borde' => 'rgba(16, 185, 129, 0.34)'],
+    ['nombre' => 'Nebulosa Violeta', 'a' => 'rgba(168, 85, 247, 0.30)', 'b' => 'rgba(236, 72, 153, 0.22)', 'c' => 'rgba(56, 189, 248, 0.14)', 'acento' => '#a855f7', 'borde' => 'rgba(168, 85, 247, 0.34)'],
+    ['nombre' => 'Rubí Eléctrico', 'a' => 'rgba(244, 63, 94, 0.28)', 'b' => 'rgba(245, 158, 11, 0.21)', 'c' => 'rgba(168, 85, 247, 0.14)', 'acento' => '#f43f5e', 'borde' => 'rgba(244, 63, 94, 0.34)'],
+    ['nombre' => 'Laguna Turquesa', 'a' => 'rgba(20, 184, 166, 0.29)', 'b' => 'rgba(99, 102, 241, 0.22)', 'c' => 'rgba(52, 211, 153, 0.13)', 'acento' => '#14b8a6', 'borde' => 'rgba(20, 184, 166, 0.34)'],
+    ['nombre' => 'Sol Dorado', 'a' => 'rgba(234, 179, 8, 0.28)', 'b' => 'rgba(249, 115, 22, 0.22)', 'c' => 'rgba(56, 189, 248, 0.13)', 'acento' => '#eab308', 'borde' => 'rgba(234, 179, 8, 0.34)'],
+    ['nombre' => 'Coral Magenta', 'a' => 'rgba(236, 72, 153, 0.28)', 'b' => 'rgba(56, 189, 248, 0.22)', 'c' => 'rgba(251, 191, 36, 0.13)', 'acento' => '#ec4899', 'borde' => 'rgba(236, 72, 153, 0.34)'],
+    ['nombre' => 'Glaciar Ártico', 'a' => 'rgba(125, 211, 252, 0.28)', 'b' => 'rgba(59, 130, 246, 0.22)', 'c' => 'rgba(192, 132, 252, 0.13)', 'acento' => '#7dd3fc', 'borde' => 'rgba(125, 211, 252, 0.34)'],
+    ['nombre' => 'Lima Neón', 'a' => 'rgba(132, 204, 22, 0.27)', 'b' => 'rgba(20, 184, 166, 0.21)', 'c' => 'rgba(245, 158, 11, 0.13)', 'acento' => '#84cc16', 'borde' => 'rgba(132, 204, 22, 0.34)'],
 ];
 
 function obtenerTemaDiarioInicio(int $ts): array {
@@ -59,60 +62,134 @@ function obtenerTemaDiarioInicio(int $ts): array {
     return $base;
 }
 
-function obtenerClimaClase(int $ts): string {
+function obtenerClimaDiario(int $ts): array {
     $tz = new DateTimeZone(date_default_timezone_get() ?: 'America/Bogota');
     $dt = (new DateTimeImmutable('@' . $ts))->setTimezone($tz);
     $dia = (int) $dt->format('z');
-    $mod = $dia % 3;
-    if ($mod === 1) return 'clima-lluvia';
-    if ($mod === 2) return 'clima-flores';
-    return 'clima-brisa';
+    $ciclo = $dia % 4;
+    if ($ciclo === 0) {
+        return ['clase' => 'clima-lluvia', 'etiqueta' => 'Lluvia'];
+    }
+    if ($ciclo === 1) {
+        return ['clase' => 'clima-tormenta', 'etiqueta' => 'Tormenta'];
+    }
+    if ($ciclo === 2) {
+        return ['clase' => 'clima-nieve', 'etiqueta' => 'Nieve'];
+    }
+    return ['clase' => 'clima-flores', 'etiqueta' => 'Flores'];
 }
 
 function sanitizarMediaUrl(string $raw): string {
     $url = trim($raw);
     if ($url === '') return '';
-    if (preg_match('#^(https?://|/|\./|[a-zA-Z0-9_-]+/)[^\s"\'<>]+$#', $url)) {
+    if (preg_match('#^(https?://|/|\./|[a-zA-Z0-9_.-]+/)[^\s"\'<>]+$#', $url)) {
         return $url;
     }
     return '';
 }
 
 function cargarPromoExterna(): array {
-    $defecto = [
-        'insignia' => 'Patrocinio · Marca · Torneo',
-        'subtitulo' => 'Actualización rápida sin tocar index.php',
-        'titulo' => 'Espacio listo para tu marca, canal o torneo',
-        'texto' => 'Edita promo.json para agregar imagen, video corto, enlace o promoción.',
-        'boton' => 'Ver más',
-        'url' => '',
-        'imagen' => '',
-        'video' => '',
+    $defectoDirectorio = [
+        [
+            'nombre' => 'Restaurante & Marca Aliada',
+            'categoria' => 'Comida · Local',
+            'direccion' => 'Centro / Av. Principal',
+            'telefono' => 'WhatsApp disponible',
+            'enlace' => '',
+        ],
+        [
+            'nombre' => 'Tienda & Emprendimiento',
+            'categoria' => 'Estilo · Accesorios',
+            'direccion' => 'Sector Comercial',
+            'telefono' => 'Pedidos directos',
+            'enlace' => '',
+        ],
     ];
-    $rutas = [__DIR__ . '/promo.json', __DIR__ . '/data/promo.json'];
+
+    $defectoPromos = [
+        [
+            'insignia' => 'Patrocinio · Destacado',
+            'subtitulo' => 'Imagen, video o ambos en promo.json',
+            'titulo' => 'Espacio listo para tu promoción',
+            'texto' => 'Agrega rutas en ads/ dentro de promo.json para mostrar imagen, video o ambos al tiempo.',
+            'boton' => 'Ver más',
+            'url' => '',
+            'imagen' => '',
+            'video' => '',
+        ],
+    ];
+
+    $resultado = [
+        'directorio' => $defectoDirectorio,
+        'promociones' => $defectoPromos,
+    ];
+
+    $rutas = [__DIR__ . '/promo.json', __DIR__ . '/data/promo.json', __DIR__ . '/ads/promo.json'];
     foreach ($rutas as $ruta) {
         if (is_file($ruta) && is_readable($ruta)) {
             $raw = file_get_contents($ruta);
             $data = is_string($raw) ? json_decode($raw, true) : null;
             if (is_array($data)) {
-                $insignia = trim((string) ($data['insignia'] ?? ($data['etiqueta'] ?? $defecto['insignia'])));
-                $imagen = sanitizarMediaUrl((string) ($data['imagen'] ?? ($data['img'] ?? ($data['banner'] ?? ''))));
-                $video = sanitizarMediaUrl((string) ($data['video'] ?? ($data['mp4'] ?? '')));
-                $url = sanitizarMediaUrl((string) ($data['url'] ?? ($data['enlace'] ?? '')));
-                return [
-                    'insignia' => $insignia !== '' ? $insignia : $defecto['insignia'],
-                    'subtitulo' => trim((string) ($data['subtitulo'] ?? '')),
-                    'titulo' => trim((string) ($data['titulo'] ?? $defecto['titulo'])),
-                    'texto' => trim((string) ($data['texto'] ?? $defecto['texto'])),
-                    'boton' => trim((string) ($data['boton'] ?? $defecto['boton'])) ?: $defecto['boton'],
-                    'url' => $url,
-                    'imagen' => $imagen,
-                    'video' => $video,
-                ];
+                if (isset($data['directorio']) && is_array($data['directorio']) && !empty($data['directorio'])) {
+                    $dirLimpio = [];
+                    foreach ($data['directorio'] as $item) {
+                        if (!is_array($item)) continue;
+                        $nom = trim((string) ($item['nombre'] ?? ($item['marca'] ?? ($item['restaurante'] ?? ''))));
+                        if ($nom === '') continue;
+                        $dirLimpio[] = [
+                            'nombre' => $nom,
+                            'categoria' => trim((string) ($item['categoria'] ?? ($item['tipo'] ?? 'Comercio'))),
+                            'direccion' => trim((string) ($item['direccion'] ?? ($item['ubicacion'] ?? ''))),
+                            'telefono' => trim((string) ($item['telefono'] ?? ($item['whatsapp'] ?? ($item['celular'] ?? '')))),
+                            'enlace' => sanitizarMediaUrl((string) ($item['enlace'] ?? ($item['url'] ?? ''))),
+                        ];
+                    }
+                    if (!empty($dirLimpio)) {
+                        $resultado['directorio'] = $dirLimpio;
+                    }
+                }
+
+                $promosFuente = [];
+                if (isset($data['promociones']) && is_array($data['promociones']) && !empty($data['promociones'])) {
+                    $promosFuente = $data['promociones'];
+                } elseif (isset($data['promos']) && is_array($data['promos']) && !empty($data['promos'])) {
+                    $promosFuente = $data['promos'];
+                } elseif (isset($data['titulo']) || isset($data['texto']) || isset($data['imagen']) || isset($data['video'])) {
+                    $promosFuente = [$data];
+                }
+
+                if (!empty($promosFuente)) {
+                    $promosLimpias = [];
+                    foreach ($promosFuente as $pr) {
+                        if (!is_array($pr)) continue;
+                        $insignia = trim((string) ($pr['insignia'] ?? ($pr['etiqueta'] ?? 'Patrocinio')));
+                        $imagen = sanitizarMediaUrl((string) ($pr['imagen'] ?? ($pr['img'] ?? ($pr['banner'] ?? ''))));
+                        $video = sanitizarMediaUrl((string) ($pr['video'] ?? ($pr['mp4'] ?? '')));
+                        $url = sanitizarMediaUrl((string) ($pr['url'] ?? ($pr['enlace'] ?? '')));
+                        $titulo = trim((string) ($pr['titulo'] ?? ''));
+                        $texto = trim((string) ($pr['texto'] ?? ($pr['descripcion'] ?? '')));
+                        if ($titulo === '' && $texto === '' && $imagen === '' && $video === '') continue;
+                        $promosLimpias[] = [
+                            'insignia' => $insignia !== '' ? $insignia : 'Patrocinio',
+                            'subtitulo' => trim((string) ($pr['subtitulo'] ?? '')),
+                            'titulo' => $titulo,
+                            'texto' => $texto,
+                            'boton' => trim((string) ($pr['boton'] ?? 'Ver más')) ?: 'Ver más',
+                            'url' => $url,
+                            'imagen' => $imagen,
+                            'video' => $video,
+                        ];
+                    }
+                    if (!empty($promosLimpias)) {
+                        $resultado['promociones'] = $promosLimpias;
+                    }
+                }
+                break;
             }
         }
     }
-    return $defecto;
+
+    return $resultado;
 }
 
 function abrirBaseDatos(): PDO {
@@ -1797,7 +1874,8 @@ $uidEfectivo = $uidRequest !== '' ? $uidRequest : $serverUid;
 $apodoRequest = limpiarApodo((string) ($_POST['apodo'] ?? ''));
 $promoExterna = cargarPromoExterna();
 $temaDiario = obtenerTemaDiarioInicio($ahora);
-$climaClase = obtenerClimaClase($ahora);
+$climaInfo = obtenerClimaDiario($ahora);
+$climaClase = $climaInfo['clase'];
 $esPeticionJson = isset($_GET['ajax']) || isset($_GET['json']);
 $vistasMensuales = registrarYConsultarVistasMensuales($pdo, $uidEfectivo, $ahora, !$esPeticionJson);
 
@@ -1911,13 +1989,13 @@ $top10Semanal = obtenerTop10Semana($pdo);
   <style>
     :root {
       --bg-0: #060b16;
-      --bg-1: #0c1426;
-      --surface-card: rgba(13, 22, 41, 0.88);
-      --surface-sub: rgba(18, 30, 56, 0.84);
-      --surface-tile: rgba(15, 26, 48, 0.95);
-      --txt: #f1f5f9;
-      --muted: #98abc9;
-      --line: rgba(148, 163, 184, 0.22);
+      --bg-1: #0c1529;
+      --surface-card: rgba(15, 25, 48, 0.88);
+      --surface-sub: rgba(21, 35, 66, 0.86);
+      --surface-tile: rgba(16, 28, 52, 0.96);
+      --txt: #f8fafc;
+      --muted: #a5b7d4;
+      --line: <?= htmlspecialchars($temaDiario['borde'], ENT_QUOTES, 'UTF-8') ?>;
       --cyan: #38bdf8;
       --emerald: #22c55e;
       --amber: #f59e0b;
@@ -1938,9 +2016,9 @@ $top10Semanal = obtenerTop10Semana($pdo);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: var(--txt);
       background:
-        radial-gradient(circle at 12% 10%, var(--glow-a), transparent 44%),
-        radial-gradient(circle at 88% 14%, var(--glow-b), transparent 46%),
-        radial-gradient(circle at 50% 95%, var(--glow-c), transparent 52%),
+        radial-gradient(circle at 12% 10%, var(--glow-a), transparent 46%),
+        radial-gradient(circle at 88% 14%, var(--glow-b), transparent 48%),
+        radial-gradient(circle at 50% 96%, var(--glow-c), transparent 54%),
         linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 100%);
       overflow-x: hidden;
       position: relative;
@@ -1950,8 +2028,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
       --surface-card: #090f1d;
       --surface-sub: #0f192e;
       --surface-tile: #0b1324;
-      --muted: #cbd5e1;
-      --line: rgba(248, 250, 252, 0.35);
+      --muted: #e2e8f0;
+      --line: rgba(248, 250, 252, 0.42);
     }
 
     .clima-capa, .bichos-capa {
@@ -1968,17 +2046,60 @@ $top10Semanal = obtenerTop10Semana($pdo);
       width: 2px;
       height: 18px;
       border-radius: 999px;
-      background: linear-gradient(180deg, rgba(125, 211, 252, 0), rgba(125, 211, 252, 0.65));
+      background: linear-gradient(180deg, rgba(125, 211, 252, 0), rgba(125, 211, 252, 0.72));
       opacity: 0;
-      animation: caerGota var(--dur, 1.2s) linear var(--delay, 0s) infinite;
+      animation: caerGota var(--dur, 1.1s) linear var(--delay, 0s) infinite;
     }
-    body:not(.clima-lluvia) .gota { display: none; }
+    body:not(.clima-lluvia):not(.clima-tormenta) .gota { display: none; }
+    body.clima-tormenta .gota {
+      width: 2.5px;
+      height: 24px;
+      background: linear-gradient(180deg, rgba(186, 230, 253, 0), rgba(186, 230, 253, 0.85));
+      animation-duration: calc(var(--dur, 1.1s) * 0.72);
+    }
+
+    .destello-tormenta {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 15%, rgba(224, 242, 254, 0.14), transparent 62%);
+      opacity: 0;
+      animation: relampagoSuave 9s infinite;
+    }
+    body.clima-tormenta .destello-tormenta { display: block; }
+
+    @keyframes relampagoSuave {
+      0%, 91%, 94%, 97%, 100% { opacity: 0; }
+      92%, 95% { opacity: 0.75; }
+    }
 
     @keyframes caerGota {
-      0% { transform: translateY(-20px); opacity: 0; }
-      15% { opacity: 0.7; }
-      85% { opacity: 0.6; }
-      100% { transform: translateY(104vh); opacity: 0; }
+      0% { transform: translate3d(0, -20px, 0); opacity: 0; }
+      15% { opacity: 0.75; }
+      85% { opacity: 0.65; }
+      100% { transform: translate3d(-12px, 104vh, 0); opacity: 0; }
+    }
+
+    .copo-nieve {
+      display: none;
+      position: absolute;
+      top: -24px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ffffff 35%, rgba(224, 242, 254, 0.35) 100%);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+      opacity: 0;
+      animation: caerNieve var(--dur, 7s) ease-in-out var(--delay, 0s) infinite;
+    }
+    body.clima-nieve .copo-nieve { display: block; }
+
+    @keyframes caerNieve {
+      0% { transform: translate3d(0, -24px, 0); opacity: 0; }
+      15% { opacity: 0.88; }
+      50% { transform: translate3d(18px, 50vh, 0); opacity: 0.8; }
+      85% { opacity: 0.65; }
+      100% { transform: translate3d(-14px, 104vh, 0); opacity: 0; }
     }
 
     .flor-petalo {
@@ -1993,34 +2114,39 @@ $top10Semanal = obtenerTop10Semana($pdo);
 
     @keyframes flotarFlor {
       0% { transform: translate3d(0, -30px, 0) rotate(0deg); opacity: 0; }
-      12% { opacity: 0.85; }
-      50% { transform: translate3d(26px, 50vh, 0) rotate(170deg); opacity: 0.78; }
+      12% { opacity: 0.88; }
+      50% { transform: translate3d(26px, 50vh, 0) rotate(170deg); opacity: 0.8; }
       88% { opacity: 0.65; }
       100% { transform: translate3d(-18px, 105vh, 0) rotate(340deg); opacity: 0; }
     }
 
     .bicho-item {
       position: absolute;
-      opacity: 0.68;
+      opacity: 0.74;
       will-change: transform;
     }
     .bicho-capa-cerca { width: 32px; height: 26px; z-index: 2; }
     .bicho-capa-media { width: 28px; height: 22px; z-index: 1; }
-    .bicho-capa-fondo { width: 22px; height: 18px; z-index: 0; opacity: 0.45; }
+    .bicho-capa-fondo { width: 22px; height: 18px; z-index: 0; opacity: 0.5; }
 
-    .bicho-mosquita-1 { left: 10%; top: 22%; animation: volarSuaveA 11s ease-in-out infinite; }
-    .bicho-mosquita-2 { left: 68%; top: 18%; animation: volarSuaveB 13s ease-in-out -3s infinite; }
+    .bicho-mosquita-1 { left: 9%; top: 20%; animation: volarSuaveA 11s ease-in-out infinite; }
+    .bicho-mosquita-2 { left: 68%; top: 17%; animation: volarSuaveB 13s ease-in-out -3s infinite; }
     .bicho-mosquita-3 { left: 82%; top: 64%; animation: volarSuaveA 15s ease-in-out -6s infinite; }
-    .bicho-luciernaga-1 { left: 22%; top: 72%; animation: volarSuaveB 12s ease-in-out -2s infinite; }
+    .bicho-mosquita-4 { left: 24%; top: 38%; animation: volarSuaveB 12s ease-in-out -4s infinite; }
+    .bicho-luciernaga-1 { left: 20%; top: 72%; animation: volarSuaveB 12s ease-in-out -2s infinite; }
     .bicho-luciernaga-2 { left: 54%; top: 78%; animation: volarSuaveA 14s ease-in-out -5s infinite; }
+    .bicho-luciernaga-3 { left: 91%; top: 26%; animation: volarSuaveB 13s ease-in-out -7s infinite; }
     .bicho-mariposa-1 { left: 36%; top: 28%; animation: volarSuaveA 16s ease-in-out -4s infinite; }
     .bicho-mariposa-2 { left: 76%; top: 36%; animation: volarSuaveB 18s ease-in-out -7s infinite; }
-    .bicho-mariposa-3 { left: 14%; top: 48%; animation: volarSuaveA 17s ease-in-out -9s infinite; }
+    .bicho-mariposa-3 { left: 14%; top: 52%; animation: volarSuaveA 17s ease-in-out -9s infinite; }
+    .bicho-mariposa-4 { left: 58%; top: 14%; animation: volarSuaveB 16s ease-in-out -2s infinite; }
     .bicho-libelula-1 { left: 48%; top: 15%; animation: volarSuaveB 13s ease-in-out -1s infinite; }
     .bicho-libelula-2 { left: 88%; top: 48%; animation: volarSuaveA 15s ease-in-out -8s infinite; }
+    .bicho-libelula-3 { left: 7%; top: 82%; animation: volarSuaveB 14s ease-in-out -5s infinite; }
     .bicho-escarabajo-1 { left: 28%; top: 85%; animation: volarSuaveA 19s ease-in-out -3s infinite; }
     .bicho-escarabajo-2 { left: 62%; top: 44%; animation: volarSuaveB 16s ease-in-out -5s infinite; }
     .bicho-escarabajo-3 { left: 42%; top: 62%; animation: volarSuaveA 20s ease-in-out -10s infinite; }
+    .bicho-escarabajo-4 { left: 74%; top: 86%; animation: volarSuaveB 18s ease-in-out -6s infinite; }
 
     @keyframes volarSuaveA {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
@@ -2035,7 +2161,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
 
     body.ambiente-suave .bicho-item { animation-duration: 28s !important; opacity: 0.45; }
-    body.ambiente-suave .gota, body.ambiente-suave .flor-petalo { opacity: 0.35; }
+    body.ambiente-suave .gota, body.ambiente-suave .flor-petalo, body.ambiente-suave .copo-nieve { opacity: 0.35; }
     body.ambiente-off .bichos-capa, body.ambiente-off .clima-capa { display: none !important; }
 
     .wrap {
@@ -2052,12 +2178,13 @@ $top10Semanal = obtenerTop10Semana($pdo);
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      background: var(--surface-card);
+      background: linear-gradient(155deg, var(--surface-card), rgba(10, 18, 36, 0.94));
       border: 1px solid var(--line);
-      border-radius: 18px;
-      padding: 12px 16px;
+      border-radius: 20px;
+      padding: 13px 16px;
       margin-bottom: 16px;
       backdrop-filter: blur(12px);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
     }
 
     .brand-group {
@@ -2068,17 +2195,18 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
 
     .brand-emblem {
-      width: 34px;
-      height: 34px;
-      border-radius: 11px;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.28);
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid var(--acento-tema);
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      box-shadow: 0 0 14px var(--glow-a);
     }
 
-    .brand-title { font-size: 1.12rem; font-weight: 900; letter-spacing: 0.01em; }
+    .brand-title { font-size: 1.14rem; font-weight: 900; letter-spacing: 0.01em; }
 
     .pill-creator, .pill-tema-dia, .pill-vistas, .sync-dot {
       font-size: 0.76rem;
@@ -2086,32 +2214,33 @@ $top10Semanal = obtenerTop10Semana($pdo);
       padding: 4px 10px;
       border-radius: 999px;
       border: 1px solid rgba(148, 163, 184, 0.28);
-      background: rgba(30, 41, 59, 0.72);
-      color: #e2e8f0;
+      background: rgba(30, 41, 59, 0.76);
+      color: #f1f5f9;
     }
-    .pill-tema-dia { border-color: var(--acento-tema); color: #f8fafc; }
+    .pill-tema-dia { border-color: var(--acento-tema); background: rgba(15, 23, 42, 0.85); color: #ffffff; }
     .pill-vistas { border-color: rgba(56, 189, 248, 0.35); color: #bae6fd; }
     .sync-dot { border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
     .sync-dot.reconectando { border-color: rgba(245, 158, 11, 0.55); color: #fde68a; }
 
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .grid-main { display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px; align-items: start; }
+    .grid-main { display: grid; grid-template-columns: 1.62fr 1fr; gap: 16px; align-items: start; }
     @media (max-width: 900px) { .grid-main { grid-template-columns: 1fr; } }
 
     .card {
-      background: var(--surface-card);
+      background: linear-gradient(160deg, var(--surface-card), rgba(9, 16, 32, 0.94));
       border: 1px solid var(--line);
-      border-radius: 20px;
+      border-radius: 22px;
       padding: 18px;
       margin-bottom: 14px;
       backdrop-filter: blur(12px);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.26);
       transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .card.tema-triqui { border-color: rgba(56, 189, 248, 0.36); }
-    .card.tema-ahorcado { border-color: rgba(245, 158, 11, 0.36); }
-    .card.tema-ppt { border-color: rgba(168, 85, 247, 0.36); }
-    .card.tema-dados { border-color: rgba(34, 197, 94, 0.36); }
+    .card.tema-triqui { border-color: rgba(56, 189, 248, 0.42); }
+    .card.tema-ahorcado { border-color: rgba(245, 158, 11, 0.42); }
+    .card.tema-ppt { border-color: rgba(168, 85, 247, 0.42); }
+    .card.tema-dados { border-color: rgba(34, 197, 94, 0.42); }
 
     .card-header {
       display: flex;
@@ -2123,28 +2252,28 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
 
     h1, h2 { margin: 0 0 6px; font-weight: 850; }
-    h1 { font-size: 1.35rem; }
+    h1 { font-size: 1.36rem; }
     h2 { font-size: 1.08rem; }
     .muted { color: var(--muted); font-size: 0.88rem; }
 
     .subpanel {
-      background: var(--surface-sub);
-      border: 1px solid var(--line);
-      border-radius: 15px;
-      padding: 13px;
+      background: linear-gradient(155deg, var(--surface-sub), rgba(13, 22, 42, 0.92));
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      padding: 14px;
       margin-bottom: 12px;
     }
 
     .input, select.input {
-      background: rgba(8, 15, 30, 0.92);
+      background: rgba(8, 15, 30, 0.94);
       color: var(--txt);
-      border: 1px solid rgba(148, 163, 184, 0.32);
-      border-radius: 11px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      border-radius: 12px;
       padding: 10px 12px;
       font-size: 0.92rem;
       outline: none;
     }
-    .input:focus { border-color: var(--cyan); }
+    .input:focus { border-color: var(--acento-tema); }
 
     .btn {
       display: inline-flex;
@@ -2152,40 +2281,87 @@ $top10Semanal = obtenerTop10Semana($pdo);
       justify-content: center;
       gap: 6px;
       padding: 10px 14px;
-      border-radius: 11px;
+      border-radius: 12px;
       border: 1px solid transparent;
       font-size: 0.88rem;
       font-weight: 800;
       text-decoration: none;
       cursor: pointer;
-      color: var(--txt);
+      color: #ffffff;
       transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
     }
-    .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.07); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); }
     .btn-ok { background: linear-gradient(135deg, #16a34a, #059669); }
     .btn-amber { background: linear-gradient(135deg, #d97706, #ea580c); }
-    .btn-violet { background: linear-gradient(135deg, #7e22ce, #6d28d9); }
+    .btn-violet { background: linear-gradient(135deg, #9333ea, #6d28d9); }
     .btn-danger { background: linear-gradient(135deg, #dc2626, #be123c); }
-    .btn-sec { background: rgba(30, 41, 59, 0.88); border-color: rgba(148, 163, 184, 0.32); }
+    .btn-sec { background: rgba(30, 41, 59, 0.9); border-color: rgba(148, 163, 184, 0.34); }
 
     .alert-err {
       background: rgba(239, 68, 68, 0.16);
       border: 1px solid rgba(248, 113, 113, 0.55);
       color: #fecaca;
       padding: 11px 14px;
-      border-radius: 13px;
+      border-radius: 14px;
       margin-bottom: 12px;
       font-weight: 700;
     }
 
+    /* DIRECTORIO DE MARCAS / RESTAURANTES */
+    .directorio-box {
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.11), rgba(15, 23, 42, 0.92));
+      border: 1px solid rgba(16, 185, 129, 0.36);
+      border-radius: 18px;
+      padding: 15px;
+      margin-top: 12px;
+    }
+    .dir-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .dir-card {
+      background: rgba(10, 18, 34, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 14px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dir-nombre { font-weight: 850; font-size: 0.98rem; color: #f8fafc; }
+    .dir-cat {
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .dir-dato { font-size: 0.82rem; color: var(--muted); }
+
+    /* PROMOCIONES CON IMAGEN, VIDEO O AMBOS */
     .promo-box {
-      background: linear-gradient(145deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.92));
-      border: 1px solid rgba(245, 158, 11, 0.38);
-      border-radius: 16px;
-      padding: 14px;
-      margin-top: 8px;
+      background: linear-gradient(145deg, rgba(245, 158, 11, 0.13), rgba(168, 85, 247, 0.08), rgba(15, 23, 42, 0.94));
+      border: 1px solid rgba(245, 158, 11, 0.42);
+      border-radius: 18px;
+      padding: 15px;
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .promo-item {
+      background: rgba(9, 16, 32, 0.78);
+      border: 1px solid rgba(245, 158, 11, 0.24);
+      border-radius: 15px;
+      padding: 13px;
     }
     .ad-tag {
       display: inline-block;
@@ -2194,21 +2370,49 @@ $top10Semanal = obtenerTop10Semana($pdo);
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: #fde68a;
-      background: rgba(245, 158, 11, 0.18);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      padding: 2px 8px;
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      padding: 2px 9px;
       border-radius: 999px;
       margin-bottom: 8px;
     }
-    .promo-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .promo-fila {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .promo-media-grupo {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .promo-img {
+      max-width: 220px;
+      width: 100%;
+      max-height: 150px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px solid rgba(245, 158, 11, 0.38);
+    }
+    .promo-vid {
+      max-width: 270px;
+      width: 100%;
+      max-height: 170px;
+      border-radius: 12px;
+      border: 1px solid rgba(168, 85, 247, 0.42);
+      background: #050811;
+    }
 
-    .juegos-pizarra { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .juegos-pizarra { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 520px) { .juegos-pizarra { grid-template-columns: 1fr; } }
     .juego-chip-card {
-      background: var(--surface-sub);
-      border: 1px solid var(--line);
-      border-radius: 13px;
-      padding: 10px 12px;
+      background: linear-gradient(155deg, rgba(24, 38, 70, 0.92), rgba(12, 20, 38, 0.96));
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 15px;
+      padding: 11px 13px;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -2217,7 +2421,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .juego-chip-card.c-ahorcado { border-left: 4px solid var(--amber); }
     .juego-chip-card.c-ppt { border-left: 4px solid var(--violet); }
     .juego-chip-card.c-dados { border-left: 4px solid var(--emerald); }
-    .sello-ritmo { font-size: 0.72rem; color: var(--muted); font-weight: 700; }
+    .sello-ritmo { font-size: 0.72rem; color: #bae6fd; font-weight: 700; }
 
     .scoreboard {
       display: grid;
@@ -2228,30 +2432,31 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .score-box {
       background: var(--surface-sub);
       border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 10px 12px;
+      border-radius: 15px;
+      padding: 11px 12px;
       text-align: center;
     }
-    .score-box.j1 { border-color: rgba(56, 189, 248, 0.4); }
-    .score-box.j2 { border-color: rgba(251, 113, 133, 0.4); }
+    .score-box.j1 { border-color: rgba(56, 189, 248, 0.45); }
+    .score-box.j2 { border-color: rgba(251, 113, 133, 0.45); }
+    .score-box.emp { border-color: rgba(168, 85, 247, 0.36); }
     .score-box .lbl { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
     .score-box .val { font-size: 1.45rem; font-weight: 900; margin-top: 2px; }
 
     .aviso-turno {
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.13);
+      border: 1px solid rgba(56, 189, 248, 0.38);
       color: #e0f2fe;
-      padding: 10px 13px;
-      border-radius: 13px;
+      padding: 10px 14px;
+      border-radius: 14px;
       font-weight: 700;
       margin-bottom: 10px;
     }
     .banner-estado {
-      background: rgba(34, 197, 94, 0.16);
-      border: 1px solid rgba(34, 197, 94, 0.5);
+      background: rgba(34, 197, 94, 0.17);
+      border: 1px solid rgba(34, 197, 94, 0.52);
       color: #dcfce7;
       padding: 11px 14px;
-      border-radius: 13px;
+      border-radius: 14px;
       font-weight: 800;
       margin-bottom: 12px;
     }
@@ -2266,8 +2471,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .rol-card {
       background: var(--surface-sub);
       border: 1px solid var(--line);
-      border-radius: 13px;
-      padding: 10px 12px;
+      border-radius: 14px;
+      padding: 10px 13px;
     }
     .rol-card.activo {
       border-color: var(--emerald);
@@ -2281,9 +2486,9 @@ $top10Semanal = obtenerTop10Semana($pdo);
       margin-bottom: 12px;
     }
     .reloj-bando {
-      background: rgba(10, 18, 34, 0.9);
+      background: rgba(10, 18, 34, 0.92);
       border: 1px solid var(--line);
-      border-radius: 13px;
+      border-radius: 14px;
       padding: 10px 13px;
       display: flex;
       justify-content: space-between;
@@ -2305,7 +2510,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
       aspect-ratio: 1 / 1;
       min-height: 92px;
       border-radius: 18px;
-      border: 2px solid rgba(56, 189, 248, 0.35);
+      border: 2px solid rgba(56, 189, 248, 0.38);
       background: linear-gradient(155deg, rgba(16, 29, 56, 0.96), rgba(9, 17, 34, 0.98));
       color: var(--txt);
       font-size: clamp(2.2rem, 6vw, 3.2rem);
@@ -2328,12 +2533,12 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
     .celda-t.ficha-x {
       color: #38bdf8;
-      border-color: rgba(56, 189, 248, 0.72);
+      border-color: rgba(56, 189, 248, 0.75);
       text-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
     }
     .celda-t.ficha-o {
       color: #fb7185;
-      border-color: rgba(251, 113, 133, 0.72);
+      border-color: rgba(251, 113, 133, 0.75);
       text-shadow: 0 0 18px rgba(251, 113, 133, 0.45);
     }
     .celda-t.ganadora {
@@ -2357,7 +2562,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
       align-items: center;
       gap: 16px;
       background: var(--surface-sub);
-      border: 1px solid rgba(245, 158, 11, 0.3);
+      border: 1px solid rgba(245, 158, 11, 0.34);
       border-radius: 16px;
       padding: 14px;
     }
@@ -2395,7 +2600,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .btn-letra {
       padding: 8px 0;
       border-radius: 9px;
-      border: 1px solid rgba(245, 158, 11, 0.25);
+      border: 1px solid rgba(245, 158, 11, 0.28);
       background: var(--surface-tile);
       color: var(--txt);
       font-weight: 700;
@@ -2410,8 +2615,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .btn-ppt {
       padding: 18px 10px;
       border-radius: 16px;
-      border: 1px solid rgba(168, 85, 247, 0.36);
-      background: linear-gradient(160deg, rgba(46, 24, 76, 0.84), rgba(22, 36, 66, 0.96));
+      border: 1px solid rgba(168, 85, 247, 0.38);
+      background: linear-gradient(160deg, rgba(46, 24, 76, 0.86), rgba(22, 36, 66, 0.96));
       color: var(--txt);
       font-size: 1rem;
       font-weight: 800;
@@ -2424,8 +2629,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .dados-arena { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
     @media (max-width: 600px) { .dados-arena { grid-template-columns: 1fr; } }
     .dado-panel {
-      background: linear-gradient(160deg, rgba(12, 44, 38, 0.74), rgba(22, 36, 66, 0.96));
-      border: 1px solid rgba(34, 197, 94, 0.32);
+      background: linear-gradient(160deg, rgba(12, 44, 38, 0.76), rgba(22, 36, 66, 0.96));
+      border: 1px solid rgba(34, 197, 94, 0.34);
       border-radius: 16px;
       padding: 14px;
       text-align: center;
@@ -2450,8 +2655,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .pip.off { opacity: 0; }
 
     .apuesta-placa {
-      background: rgba(245, 158, 11, 0.11);
-      border: 1px dashed rgba(245, 158, 11, 0.58);
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px dashed rgba(245, 158, 11, 0.6);
       border-radius: 14px;
       padding: 10px 13px;
       color: #fde68a;
@@ -2461,8 +2666,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .rank-item, .hist-item {
       background: linear-gradient(155deg, rgba(25, 41, 74, 0.94), rgba(14, 24, 44, 0.96));
-      border: 1px solid rgba(146, 182, 235, 0.22);
-      border-radius: 12px;
+      border: 1px solid rgba(146, 182, 235, 0.24);
+      border-radius: 13px;
       padding: 10px 13px;
       font-size: 0.88rem;
       display: flex;
@@ -2470,9 +2675,9 @@ $top10Semanal = obtenerTop10Semana($pdo);
       align-items: center;
       gap: 8px;
     }
-    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.65); background: linear-gradient(155deg, rgba(66, 52, 16, 0.55), rgba(20, 30, 52, 0.95)); }
-    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.55); background: linear-gradient(155deg, rgba(51, 65, 85, 0.50), rgba(20, 30, 52, 0.95)); }
-    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.58); background: linear-gradient(155deg, rgba(69, 36, 14, 0.50), rgba(20, 30, 52, 0.95)); }
+    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.68); background: linear-gradient(155deg, rgba(66, 52, 16, 0.58), rgba(20, 30, 52, 0.95)); }
+    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.58); background: linear-gradient(155deg, rgba(51, 65, 85, 0.52), rgba(20, 30, 52, 0.95)); }
+    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.60); background: linear-gradient(155deg, rgba(69, 36, 14, 0.52), rgba(20, 30, 52, 0.95)); }
     .badge-juego {
       font-size: 0.7rem;
       font-weight: 800;
@@ -2504,20 +2709,32 @@ $top10Semanal = obtenerTop10Semana($pdo);
   </style>
 </head>
 <body class="<?= htmlspecialchars($climaClase, ENT_QUOTES, 'UTF-8') ?>">
+<div class="destello-tormenta" aria-hidden="true"></div>
+
 <div class="clima-capa" aria-hidden="true">
-  <?php for ($g = 0; $g < 18; $g++): ?>
+  <?php for ($g = 0; $g < 24; $g++): ?>
     <?php
-    $leftG = ($g * 6) % 98;
-    $durG = number_format(0.95 + (($g * 17) % 65) / 100, 2, '.', '');
+    $leftG = ($g * 4 + 1) % 98;
+    $durG = number_format(0.85 + (($g * 17) % 65) / 100, 2, '.', '');
     $delayG = number_format((($g * 29) % 120) / 100, 2, '.', '');
     ?>
     <span class="gota" style="left:<?= $leftG ?>%;--dur:<?= $durG ?>s;--delay:-<?= $delayG ?>s;"></span>
   <?php endfor; ?>
 
+  <?php for ($n = 0; $n < 18; $n++): ?>
+    <?php
+    $leftN = ($n * 5 + 2) % 97;
+    $durN = number_format(5.5 + (($n * 19) % 55) / 10, 1, '.', '');
+    $delayN = number_format((($n * 23) % 80) / 10, 1, '.', '');
+    $tamN = 6 + ($n % 5);
+    ?>
+    <span class="copo-nieve" style="left:<?= $leftN ?>%;width:<?= $tamN ?>px;height:<?= $tamN ?>px;--dur:<?= $durN ?>s;--delay:-<?= $delayN ?>s;"></span>
+  <?php endfor; ?>
+
   <?php
   $coloresFlores = ['#f472b6', '#fbbf24', '#c084fc', '#38bdf8', '#fb7185', '#4ade80'];
-  for ($f = 0; $f < 12; $f++):
-      $leftF = ($f * 8 + 3) % 95;
+  for ($f = 0; $f < 14; $f++):
+      $leftF = ($f * 7 + 3) % 95;
       $durF = 7.5 + (($f * 13) % 60) / 10;
       $delayF = (($f * 19) % 80) / 10;
       $colorF = $coloresFlores[$f % count($coloresFlores)];
@@ -2555,6 +2772,12 @@ $top10Semanal = obtenerTop10Semana($pdo);
     <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#f472b6" />
     <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
   </svg>
+  <svg class="bicho-item bicho-capa-media bicho-mosquita-4" viewBox="0 0 28 24" fill="none">
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(254,240,138,0.42)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(254,240,138,0.42)" />
+    <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#fb923c" />
+    <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
+  </svg>
   <svg class="bicho-item bicho-capa-cerca bicho-luciernaga-1" viewBox="0 0 28 24" fill="none">
     <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(236,252,203,0.42)" />
     <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(236,252,203,0.42)" />
@@ -2568,31 +2791,38 @@ $top10Semanal = obtenerTop10Semana($pdo);
     <ellipse cx="13" cy="14" rx="6" ry="4" fill="#334155" />
     <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#facc15" />
   </svg>
+  <svg class="bicho-item bicho-capa-cerca bicho-luciernaga-3" viewBox="0 0 28 24" fill="none">
+    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(167,243,208,0.42)" />
+    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(167,243,208,0.42)" />
+    <ellipse cx="13" cy="14" rx="6" ry="4" fill="#1e293b" />
+    <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#34d399" />
+  </svg>
   <svg class="bicho-item bicho-capa-media bicho-mariposa-1" viewBox="0 0 32 26" fill="none">
-    <g class="alas">
-      <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#c084fc" />
-      <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#a855f7" />
-      <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#e879f9" />
-      <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#d946ef" />
-    </g>
+    <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#c084fc" />
+    <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#a855f7" />
+    <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#e879f9" />
+    <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#d946ef" />
     <rect x="15" y="7" width="2" height="13" rx="1" fill="#f8fafc" />
   </svg>
   <svg class="bicho-item bicho-capa-fondo bicho-mariposa-2" viewBox="0 0 32 26" fill="none">
-    <g class="alas">
-      <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#fb7185" />
-      <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#f43f5e" />
-      <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#fda4af" />
-      <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#fb7185" />
-    </g>
+    <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#fb7185" />
+    <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#f43f5e" />
+    <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#fda4af" />
+    <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#fb7185" />
     <rect x="15" y="7" width="2" height="13" rx="1" fill="#f8fafc" />
   </svg>
   <svg class="bicho-item bicho-capa-media bicho-mariposa-3" viewBox="0 0 32 26" fill="none">
-    <g class="alas">
-      <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#34d399" />
-      <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#10b981" />
-      <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#6ee7b7" />
-      <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#34d399" />
-    </g>
+    <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#34d399" />
+    <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#10b981" />
+    <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#6ee7b7" />
+    <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#34d399" />
+    <rect x="15" y="7" width="2" height="13" rx="1" fill="#f8fafc" />
+  </svg>
+  <svg class="bicho-item bicho-capa-cerca bicho-mariposa-4" viewBox="0 0 32 26" fill="none">
+    <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#38bdf8" />
+    <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#0284c7" />
+    <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#7dd3fc" />
+    <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#38bdf8" />
     <rect x="15" y="7" width="2" height="13" rx="1" fill="#f8fafc" />
   </svg>
   <svg class="bicho-item bicho-capa-media bicho-libelula-1" viewBox="0 0 36 22" fill="none">
@@ -2606,6 +2836,12 @@ $top10Semanal = obtenerTop10Semana($pdo);
     <ellipse cx="14" cy="14" rx="8" ry="2.2" transform="rotate(12 14 14)" fill="rgba(199,210,254,0.45)" />
     <path d="M8 11L31 11" stroke="#818cf8" stroke-width="2.5" stroke-linecap="round" />
     <circle cx="8" cy="11" r="3.2" fill="#3730a3" />
+  </svg>
+  <svg class="bicho-item bicho-capa-media bicho-libelula-3" viewBox="0 0 36 22" fill="none">
+    <ellipse cx="14" cy="7" rx="8" ry="2.2" transform="rotate(-12 14 7)" fill="rgba(253,164,175,0.45)" />
+    <ellipse cx="14" cy="14" rx="8" ry="2.2" transform="rotate(12 14 14)" fill="rgba(199,210,254,0.45)" />
+    <path d="M8 11L31 11" stroke="#fb7185" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="8" cy="11" r="3.2" fill="#9f1239" />
   </svg>
   <svg class="bicho-item bicho-capa-cerca bicho-escarabajo-1" viewBox="0 0 32 20" fill="none">
     <ellipse cx="17" cy="12" rx="8.5" ry="5.2" fill="#38bdf8" />
@@ -2624,6 +2860,12 @@ $top10Semanal = obtenerTop10Semana($pdo);
     <line x1="17" y1="7" x2="17" y2="17" stroke="#052e16" stroke-width="1.4" />
     <circle cx="8" cy="12" r="3.4" fill="#0f172a" />
     <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#bbf7d0" stroke-width="1.3" stroke-linecap="round" />
+  </svg>
+  <svg class="bicho-item bicho-capa-media bicho-escarabajo-4" viewBox="0 0 32 20" fill="none">
+    <ellipse cx="17" cy="12" rx="8.5" ry="5.2" fill="#e879f9" />
+    <line x1="17" y1="7" x2="17" y2="17" stroke="#4a044e" stroke-width="1.4" />
+    <circle cx="8" cy="12" r="3.4" fill="#0f172a" />
+    <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#f5d0fe" stroke-width="1.3" stroke-linecap="round" />
   </svg>
 </div>
 
@@ -2646,7 +2888,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
       <span class="brand-title">Arena Multijugador</span>
       <span class="pill-creator">Creador: Stiven Cano</span>
       <?php if ($mostrarInicio || !$salaActual): ?>
-        <span class="pill-tema-dia"><?= htmlspecialchars($temaDiario['franja'] . ' · ' . $temaDiario['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+        <span class="pill-tema-dia"><?= htmlspecialchars($temaDiario['franja'] . ' · ' . $temaDiario['nombre'] . ' · ' . $climaInfo['etiqueta'], ENT_QUOTES, 'UTF-8') ?></span>
       <?php endif; ?>
       <span id="vistasMensualesBadge" class="pill-vistas">Vistas: <?= htmlspecialchars(formatearComparativaMensual($vistasMensuales), ENT_QUOTES, 'UTF-8') ?></span>
       <?php if ($salaActual): ?>
@@ -2715,24 +2957,81 @@ $top10Semanal = obtenerTop10Semana($pdo);
           </form>
         </div>
 
-        <div class="promo-box">
-          <span class="ad-tag"><?= htmlspecialchars($promoExterna['insignia'], ENT_QUOTES, 'UTF-8') ?></span>
-          <div class="promo-fila">
-            <div style="flex:1;min-width:210px;">
-              <?php if ($promoExterna['subtitulo'] !== ''): ?>
-                <div class="muted" style="font-size:0.78rem;margin-bottom:2px;"><?= htmlspecialchars($promoExterna['subtitulo'], ENT_QUOTES, 'UTF-8') ?></div>
-              <?php endif; ?>
-              <?php if ($promoExterna['titulo'] !== ''): ?>
-                <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;"><?= htmlspecialchars($promoExterna['titulo'], ENT_QUOTES, 'UTF-8') ?></div>
-              <?php endif; ?>
-              <p class="muted" style="margin:0;"><?= htmlspecialchars($promoExterna['texto'], ENT_QUOTES, 'UTF-8') ?></p>
+        <!-- DIRECTORIO DE MARCAS / RESTAURANTES -->
+        <div class="directorio-box">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <h2 style="margin:0;font-size:1.05rem;">Marcas, restaurantes y locales</h2>
+              <div class="muted" style="font-size:0.8rem;">Datos cargados desde <code>promo.json</code></div>
             </div>
-            <?php if ($promoExterna['url'] !== '' && preg_match('#^https?://#i', $promoExterna['url'])): ?>
-              <a class="btn btn-amber" href="<?= htmlspecialchars($promoExterna['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
-                <?= htmlspecialchars($promoExterna['boton'], ENT_QUOTES, 'UTF-8') ?>
-              </a>
-            <?php endif; ?>
           </div>
+          <div class="dir-grid">
+            <?php foreach ($promoExterna['directorio'] as $local): ?>
+              <div class="dir-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span class="dir-nombre"><?= htmlspecialchars((string) $local['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                  <?php if (($local['categoria'] ?? '') !== ''): ?>
+                    <span class="dir-cat"><?= htmlspecialchars((string) $local['categoria'], ENT_QUOTES, 'UTF-8') ?></span>
+                  <?php endif; ?>
+                </div>
+                <?php if (($local['direccion'] ?? '') !== ''): ?>
+                  <div class="dir-dato">📍 <?= htmlspecialchars((string) $local['direccion'], ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
+                <?php if (($local['telefono'] ?? '') !== ''): ?>
+                  <div class="dir-dato">📞 <?= htmlspecialchars((string) $local['telefono'], ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
+                <?php if (($local['enlace'] ?? '') !== ''): ?>
+                  <div style="margin-top:4px;">
+                    <a class="btn btn-sec" style="padding:5px 10px;font-size:0.78rem;" href="<?= htmlspecialchars((string) $local['enlace'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">Visitar</a>
+                  </div>
+                <?php endif; ?>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        </div>
+
+        <!-- CUADRO DE PROMOCIONES: IMAGEN, VIDEO O AMBOS -->
+        <div class="promo-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <h2 style="margin:0;font-size:1.05rem;">Promociones</h2>
+            <span class="muted" style="font-size:0.78rem;">Soporta imagen, video o ambos</span>
+          </div>
+
+          <?php foreach ($promoExterna['promociones'] as $promo): ?>
+            <div class="promo-item">
+              <span class="ad-tag"><?= htmlspecialchars((string) $promo['insignia'], ENT_QUOTES, 'UTF-8') ?></span>
+              <div class="promo-fila">
+                <?php if (($promo['imagen'] ?? '') !== '' || ($promo['video'] ?? '') !== ''): ?>
+                  <div class="promo-media-grupo">
+                    <?php if (($promo['imagen'] ?? '') !== ''): ?>
+                      <img class="promo-img" src="<?= htmlspecialchars((string) $promo['imagen'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($promo['titulo'] ?: 'Promoción'), ENT_QUOTES, 'UTF-8') ?>" />
+                    <?php endif; ?>
+                    <?php if (($promo['video'] ?? '') !== ''): ?>
+                      <video class="promo-vid" src="<?= htmlspecialchars((string) $promo['video'], ENT_QUOTES, 'UTF-8') ?>" controls muted playsinline preload="metadata"></video>
+                    <?php endif; ?>
+                  </div>
+                <?php endif; ?>
+
+                <div style="flex:1;min-width:210px;">
+                  <?php if (($promo['subtitulo'] ?? '') !== ''): ?>
+                    <div class="muted" style="font-size:0.78rem;margin-bottom:2px;"><?= htmlspecialchars((string) $promo['subtitulo'], ENT_QUOTES, 'UTF-8') ?></div>
+                  <?php endif; ?>
+                  <?php if (($promo['titulo'] ?? '') !== ''): ?>
+                    <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;"><?= htmlspecialchars((string) $promo['titulo'], ENT_QUOTES, 'UTF-8') ?></div>
+                  <?php endif; ?>
+                  <?php if (($promo['texto'] ?? '') !== ''): ?>
+                    <p class="muted" style="margin:0;"><?= htmlspecialchars((string) $promo['texto'], ENT_QUOTES, 'UTF-8') ?></p>
+                  <?php endif; ?>
+                </div>
+
+                <?php if (($promo['url'] ?? '') !== ''): ?>
+                  <a class="btn btn-amber" href="<?= htmlspecialchars((string) $promo['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
+                    <?= htmlspecialchars((string) $promo['boton'], ENT_QUOTES, 'UTF-8') ?>
+                  </a>
+                <?php endif; ?>
+              </div>
+            </div>
+          <?php endforeach; ?>
         </div>
       </section>
 
