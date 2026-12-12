@@ -1,21 +1,15 @@
 {
-  "directorio": [
-    {
-      "nombre": "Nombre del restaurante o marca",
-      "categoria": "Restaurante / Tienda",
-      "direccion": "Dirección exacta",
-      "telefono": "Teléfono o WhatsApp",
-      "enlace": ""
-    }
-  ],
+  "directorio": [],
   "promociones": [
     {
-      "insignia": "Patrocinio",
-      "subtitulo": "Oferta especial",
-      "titulo": "Título de la promo",
-      "texto": "Descripción de la promoción",
-      "imagen": "ads/mi-imagen.jpg",
-      "video": "ads/mi-video.mp4",
+      "insignia": "Dracorith",
+      "subtitulo": "",
+      "titulo": "Dracorith",
+      "texto": "",
+      "imagen": "ads/DR.jpg",
+      "video": "",
+      "boton": "",
+      "url": ""
     }
   ]
 }

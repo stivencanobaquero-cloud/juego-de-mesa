@@ -62,11 +62,36 @@ function obtenerTemaDiarioInicio(int $ts): array {
     return $base;
 }
 
-function obtenerClimaDiario(int $ts): array {
-    $tz = new DateTimeZone(date_default_timezone_get() ?: 'America/Bogota');
-    $dt = (new DateTimeImmutable('@' . $ts))->setTimezone($tz);
-    $dia = (int) $dt->format('z');
-    $ciclo = $dia % 4;
+function obtenerClima12Horas(int $ts, string $baseDir): array {
+    $bloque12h = intdiv(max(0, $ts), 43200);
+    $semillaFile = rtrim($baseDir, '/\\') . '/.clima_12h_semilla.json';
+    $store = [];
+
+    if (is_file($semillaFile) && is_readable($semillaFile)) {
+        $decoded = json_decode((string) file_get_contents($semillaFile), true);
+        if (is_array($decoded)) {
+            $store = $decoded;
+        }
+    }
+
+    $key = (string) $bloque12h;
+    if (!isset($store[$key]) || !is_int($store[$key])) {
+        $prev = isset($store[(string) ($bloque12h - 1)]) ? (int) $store[(string) ($bloque12h - 1)] : -1;
+        do {
+            $pick = random_int(0, 3);
+        } while ($pick === $prev);
+        $store[$key] = $pick;
+        foreach (array_keys($store) as $k) {
+            if ((int) $k < $bloque12h - 4) {
+                unset($store[$k]);
+            }
+        }
+        if (is_writable($baseDir)) {
+            @file_put_contents($semillaFile, json_encode($store), LOCK_EX);
+        }
+    }
+
+    $ciclo = ((int) $store[$key]) % 4;
     if ($ciclo === 0) {
         return ['clase' => 'clima-lluvia', 'etiqueta' => 'Lluvia'];
     }
@@ -80,7 +105,7 @@ function obtenerClimaDiario(int $ts): array {
 }
 
 function sanitizarMediaUrl(string $raw): string {
-    $url = trim($raw);
+    $url = trim(str_replace('\\', '/', $raw));
     if ($url === '') return '';
     if (preg_match('#^(https?://|/|\./|[a-zA-Z0-9_.-]+/)[^\s"\'<>]+$#', $url)) {
         return $url;
@@ -89,104 +114,73 @@ function sanitizarMediaUrl(string $raw): string {
 }
 
 function cargarPromoExterna(): array {
-    $defectoDirectorio = [
-        [
-            'nombre' => 'Restaurante & Marca Aliada',
-            'categoria' => 'Comida · Local',
-            'direccion' => 'Centro / Av. Principal',
-            'telefono' => 'WhatsApp disponible',
-            'enlace' => '',
-        ],
-        [
-            'nombre' => 'Tienda & Emprendimiento',
-            'categoria' => 'Estilo · Accesorios',
-            'direccion' => 'Sector Comercial',
-            'telefono' => 'Pedidos directos',
-            'enlace' => '',
-        ],
-    ];
-
-    $defectoPromos = [
-        [
-            'insignia' => 'Patrocinio · Destacado',
-            'subtitulo' => 'Imagen, video o ambos en promo.json',
-            'titulo' => 'Espacio listo para tu promoción',
-            'texto' => 'Agrega rutas en ads/ dentro de promo.json para mostrar imagen, video o ambos al tiempo.',
-            'boton' => 'Ver más',
-            'url' => '',
-            'imagen' => '',
-            'video' => '',
-        ],
-    ];
-
     $resultado = [
-        'directorio' => $defectoDirectorio,
-        'promociones' => $defectoPromos,
+        'directorio' => [],
+        'promociones' => [],
     ];
 
     $rutas = [__DIR__ . '/promo.json', __DIR__ . '/data/promo.json', __DIR__ . '/ads/promo.json'];
     foreach ($rutas as $ruta) {
-        if (is_file($ruta) && is_readable($ruta)) {
-            $raw = file_get_contents($ruta);
-            $data = is_string($raw) ? json_decode($raw, true) : null;
-            if (is_array($data)) {
-                if (isset($data['directorio']) && is_array($data['directorio']) && !empty($data['directorio'])) {
-                    $dirLimpio = [];
-                    foreach ($data['directorio'] as $item) {
-                        if (!is_array($item)) continue;
-                        $nom = trim((string) ($item['nombre'] ?? ($item['marca'] ?? ($item['restaurante'] ?? ''))));
-                        if ($nom === '') continue;
-                        $dirLimpio[] = [
-                            'nombre' => $nom,
-                            'categoria' => trim((string) ($item['categoria'] ?? ($item['tipo'] ?? 'Comercio'))),
-                            'direccion' => trim((string) ($item['direccion'] ?? ($item['ubicacion'] ?? ''))),
-                            'telefono' => trim((string) ($item['telefono'] ?? ($item['whatsapp'] ?? ($item['celular'] ?? '')))),
-                            'enlace' => sanitizarMediaUrl((string) ($item['enlace'] ?? ($item['url'] ?? ''))),
-                        ];
-                    }
-                    if (!empty($dirLimpio)) {
-                        $resultado['directorio'] = $dirLimpio;
-                    }
-                }
+        if (!is_file($ruta) || !is_readable($ruta)) {
+            continue;
+        }
+        $raw = file_get_contents($ruta);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            continue;
+        }
 
-                $promosFuente = [];
-                if (isset($data['promociones']) && is_array($data['promociones']) && !empty($data['promociones'])) {
-                    $promosFuente = $data['promociones'];
-                } elseif (isset($data['promos']) && is_array($data['promos']) && !empty($data['promos'])) {
-                    $promosFuente = $data['promos'];
-                } elseif (isset($data['titulo']) || isset($data['texto']) || isset($data['imagen']) || isset($data['video'])) {
-                    $promosFuente = [$data];
-                }
-
-                if (!empty($promosFuente)) {
-                    $promosLimpias = [];
-                    foreach ($promosFuente as $pr) {
-                        if (!is_array($pr)) continue;
-                        $insignia = trim((string) ($pr['insignia'] ?? ($pr['etiqueta'] ?? 'Patrocinio')));
-                        $imagen = sanitizarMediaUrl((string) ($pr['imagen'] ?? ($pr['img'] ?? ($pr['banner'] ?? ''))));
-                        $video = sanitizarMediaUrl((string) ($pr['video'] ?? ($pr['mp4'] ?? '')));
-                        $url = sanitizarMediaUrl((string) ($pr['url'] ?? ($pr['enlace'] ?? '')));
-                        $titulo = trim((string) ($pr['titulo'] ?? ''));
-                        $texto = trim((string) ($pr['texto'] ?? ($pr['descripcion'] ?? '')));
-                        if ($titulo === '' && $texto === '' && $imagen === '' && $video === '') continue;
-                        $promosLimpias[] = [
-                            'insignia' => $insignia !== '' ? $insignia : 'Patrocinio',
-                            'subtitulo' => trim((string) ($pr['subtitulo'] ?? '')),
-                            'titulo' => $titulo,
-                            'texto' => $texto,
-                            'boton' => trim((string) ($pr['boton'] ?? 'Ver más')) ?: 'Ver más',
-                            'url' => $url,
-                            'imagen' => $imagen,
-                            'video' => $video,
-                        ];
-                    }
-                    if (!empty($promosLimpias)) {
-                        $resultado['promociones'] = $promosLimpias;
-                    }
-                }
-                break;
+        if (isset($data['directorio']) && is_array($data['directorio'])) {
+            foreach ($data['directorio'] as $item) {
+                if (!is_array($item)) continue;
+                $nom = trim((string) ($item['nombre'] ?? ($item['marca'] ?? ($item['restaurante'] ?? ''))));
+                if ($nom === '') continue;
+                $resultado['directorio'][] = [
+                    'nombre' => $nom,
+                    'categoria' => trim((string) ($item['categoria'] ?? ($item['tipo'] ?? ''))),
+                    'direccion' => trim((string) ($item['direccion'] ?? ($item['ubicacion'] ?? ''))),
+                    'telefono' => trim((string) ($item['telefono'] ?? ($item['whatsapp'] ?? ($item['celular'] ?? '')))),
+                    'enlace' => sanitizarMediaUrl((string) ($item['enlace'] ?? ($item['url'] ?? ''))),
+                ];
             }
         }
+
+        $promosFuente = [];
+        if (isset($data['promociones']) && is_array($data['promociones'])) {
+            $promosFuente = $data['promociones'];
+        } elseif (isset($data['promos']) && is_array($data['promos'])) {
+            $promosFuente = $data['promos'];
+        } elseif (isset($data['titulo']) || isset($data['texto']) || isset($data['imagen']) || isset($data['video'])) {
+            $promosFuente = [$data];
+        }
+
+        foreach ($promosFuente as $pr) {
+            if (!is_array($pr)) continue;
+            $insignia = trim((string) ($pr['insignia'] ?? ($pr['etiqueta'] ?? '')));
+            $subtitulo = trim((string) ($pr['subtitulo'] ?? ''));
+            $titulo = trim((string) ($pr['titulo'] ?? ''));
+            $texto = trim((string) ($pr['texto'] ?? ($pr['descripcion'] ?? '')));
+            $imagen = sanitizarMediaUrl((string) ($pr['imagen'] ?? ($pr['img'] ?? ($pr['banner'] ?? ''))));
+            $video = sanitizarMediaUrl((string) ($pr['video'] ?? ($pr['mp4'] ?? '')));
+            $url = sanitizarMediaUrl((string) ($pr['url'] ?? ($pr['enlace'] ?? '')));
+            $boton = trim((string) ($pr['boton'] ?? ''));
+
+            if ($insignia === '' && $subtitulo === '' && $titulo === '' && $texto === '' && $imagen === '' && $video === '' && $url === '') {
+                continue;
+            }
+
+            $resultado['promociones'][] = [
+                'insignia' => $insignia,
+                'subtitulo' => $subtitulo,
+                'titulo' => $titulo,
+                'texto' => $texto,
+                'boton' => $boton !== '' ? $boton : ($url !== '' ? 'Ver más' : ''),
+                'url' => $url,
+                'imagen' => $imagen,
+                'video' => $video,
+            ];
+        }
+        break;
     }
 
     return $resultado;
@@ -1254,14 +1248,22 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     if ($turno === 'J1') {
                         if ($jxId !== '' && $jxId !== $uid) {
                             $pdo->commit();
-                            return ['ok' => false, 'error' => 'El puesto J1 ya pertenece a otro jugador.', 'status' => 409];
+                            return ['ok' => false, 'error' => 'No puedes jugar por tu rival: el turno y puesto J1 pertenecen a otro jugador.', 'status' => 409];
+                        }
+                        if ($joId !== '' && $joId === $uid && $jxId === '') {
+                            $pdo->commit();
+                            return ['ok' => false, 'error' => 'Ya estás ocupando el puesto J2; no puedes jugar por el rival J1.', 'status' => 409];
                         }
                         if ($jxId === '') $jxId = $uid;
                         if ($apodoLimpio !== '') $apT1 = $apodoLimpio;
                     } else {
                         if ($joId !== '' && $joId !== $uid) {
                             $pdo->commit();
-                            return ['ok' => false, 'error' => 'El puesto J2 ya pertenece a otro jugador.', 'status' => 409];
+                            return ['ok' => false, 'error' => 'No puedes jugar por tu rival: el turno y puesto J2 pertenecen a otro jugador.', 'status' => 409];
+                        }
+                        if ($jxId !== '' && $jxId === $uid && $joId === '') {
+                            $pdo->commit();
+                            return ['ok' => false, 'error' => 'Ya estás ocupando el puesto J1; no puedes jugar por el rival J2.', 'status' => 409];
                         }
                         if ($joId === '') $joId = $uid;
                         if ($apodoLimpio !== '') $apT2 = $apodoLimpio;
@@ -1874,7 +1876,7 @@ $uidEfectivo = $uidRequest !== '' ? $uidRequest : $serverUid;
 $apodoRequest = limpiarApodo((string) ($_POST['apodo'] ?? ''));
 $promoExterna = cargarPromoExterna();
 $temaDiario = obtenerTemaDiarioInicio($ahora);
-$climaInfo = obtenerClimaDiario($ahora);
+$climaInfo = obtenerClima12Horas($ahora, __DIR__);
 $climaClase = $climaInfo['clase'];
 $esPeticionJson = isset($_GET['ajax']) || isset($_GET['json']);
 $vistasMensuales = registrarYConsultarVistasMensuales($pdo, $uidEfectivo, $ahora, !$esPeticionJson);
@@ -2148,6 +2150,13 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .bicho-escarabajo-3 { left: 42%; top: 62%; animation: volarSuaveA 20s ease-in-out -10s infinite; }
     .bicho-escarabajo-4 { left: 74%; top: 86%; animation: volarSuaveB 18s ease-in-out -6s infinite; }
 
+    .animal-ave-1 { left: 16%; top: 13%; animation: volarSuaveA 15s ease-in-out -2s infinite; }
+    .animal-ave-2 { left: 79%; top: 21%; animation: volarSuaveB 17s ease-in-out -6s infinite; }
+    .animal-pez-1 { left: 32%; top: 76%; animation: volarSuaveB 14s ease-in-out -4s infinite; }
+    .animal-pez-2 { left: 66%; top: 84%; animation: volarSuaveA 16s ease-in-out -8s infinite; }
+    .animal-rana-1 { left: 12%; top: 66%; animation: volarSuaveA 18s ease-in-out -3s infinite; }
+    .animal-conejo-1 { left: 86%; top: 75%; animation: volarSuaveB 19s ease-in-out -5s infinite; }
+
     @keyframes volarSuaveA {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
       25% { transform: translate3d(24px, -16px, 0) rotate(5deg); }
@@ -2309,7 +2318,6 @@ $top10Semanal = obtenerTop10Semana($pdo);
       font-weight: 700;
     }
 
-    /* DIRECTORIO DE MARCAS / RESTAURANTES */
     .directorio-box {
       background: linear-gradient(155deg, rgba(16, 185, 129, 0.11), rgba(15, 23, 42, 0.92));
       border: 1px solid rgba(16, 185, 129, 0.36);
@@ -2346,7 +2354,6 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
     .dir-dato { font-size: 0.82rem; color: var(--muted); }
 
-    /* PROMOCIONES CON IMAGEN, VIDEO O AMBOS */
     .promo-box {
       background: linear-gradient(145deg, rgba(245, 158, 11, 0.13), rgba(168, 85, 247, 0.08), rgba(15, 23, 42, 0.94));
       border: 1px solid rgba(245, 158, 11, 0.42);
@@ -2390,17 +2397,17 @@ $top10Semanal = obtenerTop10Semana($pdo);
       align-items: center;
     }
     .promo-img {
-      max-width: 220px;
+      max-width: 240px;
       width: 100%;
-      max-height: 150px;
+      max-height: 170px;
       object-fit: cover;
       border-radius: 12px;
       border: 1px solid rgba(245, 158, 11, 0.38);
     }
     .promo-vid {
-      max-width: 270px;
+      max-width: 280px;
       width: 100%;
-      max-height: 170px;
+      max-height: 180px;
       border-radius: 12px;
       border: 1px solid rgba(168, 85, 247, 0.42);
       background: #050811;
@@ -2497,7 +2504,6 @@ $top10Semanal = obtenerTop10Semana($pdo);
     .reloj-bando.corriendo { border-color: var(--cyan); }
     .reloj-tiempo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.15rem; font-weight: 900; }
 
-    /* TABLERO TRIQUI: X y O siempre visibles y centradas */
     .triqui-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -2709,6 +2715,16 @@ $top10Semanal = obtenerTop10Semana($pdo);
   </style>
 </head>
 <body class="<?= htmlspecialchars($climaClase, ENT_QUOTES, 'UTF-8') ?>">
+<script>
+(() => {
+  try {
+    const amb = window.localStorage.getItem('jg_ambiente_v1');
+    if (amb === 'suave') document.body.classList.add('ambiente-suave');
+    if (amb === 'apagado') document.body.classList.add('ambiente-off');
+    if (window.localStorage.getItem('jg_contraste_v1') === '1') document.body.classList.add('alto-contraste');
+  } catch (e) {}
+})();
+</script>
 <div class="destello-tormenta" aria-hidden="true"></div>
 
 <div class="clima-capa" aria-hidden="true">
@@ -2867,6 +2883,38 @@ $top10Semanal = obtenerTop10Semana($pdo);
     <circle cx="8" cy="12" r="3.4" fill="#0f172a" />
     <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#f5d0fe" stroke-width="1.3" stroke-linecap="round" />
   </svg>
+
+  <!-- Animalitos adicionales -->
+  <svg class="bicho-item bicho-capa-media animal-ave-1" viewBox="0 0 32 24" fill="none">
+    <path d="M5 13C10 7 15 7 18 12C21 7 26 7 29 12" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round" />
+    <circle cx="18" cy="13" r="2.2" fill="#f8fafc" />
+  </svg>
+  <svg class="bicho-item bicho-capa-fondo animal-ave-2" viewBox="0 0 32 24" fill="none">
+    <path d="M5 13C10 7 15 7 18 12C21 7 26 7 29 12" stroke="#fde68a" stroke-width="2.2" stroke-linecap="round" />
+  </svg>
+  <svg class="bicho-item bicho-capa-media animal-pez-1" viewBox="0 0 32 22" fill="none">
+    <ellipse cx="14" cy="11" rx="8" ry="4.5" fill="#38bdf8" />
+    <polygon points="22,11 29,6 29,16" fill="#0284c7" />
+    <circle cx="10" cy="10" r="1.2" fill="#0f172a" />
+  </svg>
+  <svg class="bicho-item bicho-capa-cerca animal-pez-2" viewBox="0 0 32 22" fill="none">
+    <ellipse cx="14" cy="11" rx="8" ry="4.5" fill="#fb923c" />
+    <polygon points="22,11 29,6 29,16" fill="#ea580c" />
+    <circle cx="10" cy="10" r="1.2" fill="#0f172a" />
+  </svg>
+  <svg class="bicho-item bicho-capa-cerca animal-rana-1" viewBox="0 0 32 22" fill="none">
+    <ellipse cx="16" cy="14" rx="8" ry="4.5" fill="#4ade80" />
+    <circle cx="12" cy="9.5" r="2.3" fill="#86efac" />
+    <circle cx="20" cy="9.5" r="2.3" fill="#86efac" />
+    <circle cx="12" cy="9.5" r="1" fill="#052e16" />
+    <circle cx="20" cy="9.5" r="1" fill="#052e16" />
+  </svg>
+  <svg class="bicho-item bicho-capa-media animal-conejo-1" viewBox="0 0 30 24" fill="none">
+    <ellipse cx="16" cy="15" rx="7" ry="4.5" fill="#e2e8f0" />
+    <ellipse cx="12.5" cy="7.5" rx="1.8" ry="5" fill="#f8fafc" />
+    <ellipse cx="16.5" cy="7.5" rx="1.8" ry="5" fill="#f8fafc" />
+    <circle cx="10.5" cy="14" r="1.1" fill="#0f172a" />
+  </svg>
 </div>
 
 <div class="wrap">
@@ -2957,82 +3005,84 @@ $top10Semanal = obtenerTop10Semana($pdo);
           </form>
         </div>
 
-        <!-- DIRECTORIO DE MARCAS / RESTAURANTES -->
-        <div class="directorio-box">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-            <div>
-              <h2 style="margin:0;font-size:1.05rem;">Marcas, restaurantes y locales</h2>
-              <div class="muted" style="font-size:0.8rem;">Datos cargados desde <code>promo.json</code></div>
-            </div>
-          </div>
-          <div class="dir-grid">
-            <?php foreach ($promoExterna['directorio'] as $local): ?>
-              <div class="dir-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                  <span class="dir-nombre"><?= htmlspecialchars((string) $local['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
-                  <?php if (($local['categoria'] ?? '') !== ''): ?>
-                    <span class="dir-cat"><?= htmlspecialchars((string) $local['categoria'], ENT_QUOTES, 'UTF-8') ?></span>
+        <?php if (!empty($promoExterna['directorio'])): ?>
+          <div class="directorio-box">
+            <h2 style="margin:0;font-size:1.05rem;">Marcas, restaurantes y locales</h2>
+            <div class="dir-grid">
+              <?php foreach ($promoExterna['directorio'] as $local): ?>
+                <div class="dir-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <span class="dir-nombre"><?= htmlspecialchars((string) $local['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php if (($local['categoria'] ?? '') !== ''): ?>
+                      <span class="dir-cat"><?= htmlspecialchars((string) $local['categoria'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php endif; ?>
+                  </div>
+                  <?php if (($local['direccion'] ?? '') !== ''): ?>
+                    <div class="dir-dato">📍 <?= htmlspecialchars((string) $local['direccion'], ENT_QUOTES, 'UTF-8') ?></div>
+                  <?php endif; ?>
+                  <?php if (($local['telefono'] ?? '') !== ''): ?>
+                    <div class="dir-dato">📞 <?= htmlspecialchars((string) $local['telefono'], ENT_QUOTES, 'UTF-8') ?></div>
+                  <?php endif; ?>
+                  <?php if (($local['enlace'] ?? '') !== ''): ?>
+                    <div style="margin-top:4px;">
+                      <a class="btn btn-sec" style="padding:5px 10px;font-size:0.78rem;" href="<?= htmlspecialchars((string) $local['enlace'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">Visitar</a>
+                    </div>
                   <?php endif; ?>
                 </div>
-                <?php if (($local['direccion'] ?? '') !== ''): ?>
-                  <div class="dir-dato">📍 <?= htmlspecialchars((string) $local['direccion'], ENT_QUOTES, 'UTF-8') ?></div>
+              <?php endforeach; ?>
+            </div>
+          </div>
+        <?php endif; ?>
+
+        <?php if (!empty($promoExterna['promociones'])): ?>
+          <div class="promo-box">
+            <h2 style="margin:0;font-size:1.05rem;">Promociones</h2>
+            <?php foreach ($promoExterna['promociones'] as $promo): ?>
+              <?php
+              $tieneImg = (($promo['imagen'] ?? '') !== '');
+              $tieneVid = (($promo['video'] ?? '') !== '');
+              $tieneMedia = $tieneImg || $tieneVid;
+              ?>
+              <div class="promo-item">
+                <?php if (($promo['insignia'] ?? '') !== ''): ?>
+                  <span class="ad-tag"><?= htmlspecialchars((string) $promo['insignia'], ENT_QUOTES, 'UTF-8') ?></span>
                 <?php endif; ?>
-                <?php if (($local['telefono'] ?? '') !== ''): ?>
-                  <div class="dir-dato">📞 <?= htmlspecialchars((string) $local['telefono'], ENT_QUOTES, 'UTF-8') ?></div>
-                <?php endif; ?>
-                <?php if (($local['enlace'] ?? '') !== ''): ?>
-                  <div style="margin-top:4px;">
-                    <a class="btn btn-sec" style="padding:5px 10px;font-size:0.78rem;" href="<?= htmlspecialchars((string) $local['enlace'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">Visitar</a>
-                  </div>
-                <?php endif; ?>
+                <div class="promo-fila">
+                  <?php if ($tieneMedia): ?>
+                    <div class="promo-media-grupo">
+                      <?php if ($tieneImg): ?>
+                        <img class="promo-img" src="<?= htmlspecialchars((string) $promo['imagen'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($promo['titulo'] ?: 'Promoción'), ENT_QUOTES, 'UTF-8') ?>" />
+                      <?php endif; ?>
+                      <?php if ($tieneVid): ?>
+                        <video class="promo-vid" src="<?= htmlspecialchars((string) $promo['video'], ENT_QUOTES, 'UTF-8') ?>" controls muted playsinline preload="metadata"></video>
+                      <?php endif; ?>
+                    </div>
+                  <?php endif; ?>
+
+                  <?php if (($promo['subtitulo'] ?? '') !== '' || ($promo['titulo'] ?? '') !== '' || ($promo['texto'] ?? '') !== ''): ?>
+                    <div style="flex:1;min-width:210px;">
+                      <?php if (($promo['subtitulo'] ?? '') !== ''): ?>
+                        <div class="muted" style="font-size:0.78rem;margin-bottom:2px;"><?= htmlspecialchars((string) $promo['subtitulo'], ENT_QUOTES, 'UTF-8') ?></div>
+                      <?php endif; ?>
+                      <?php if (($promo['titulo'] ?? '') !== ''): ?>
+                        <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;"><?= htmlspecialchars((string) $promo['titulo'], ENT_QUOTES, 'UTF-8') ?></div>
+                      <?php endif; ?>
+                      <?php if (($promo['texto'] ?? '') !== ''): ?>
+                        <p class="muted" style="margin:0;"><?= htmlspecialchars((string) $promo['texto'], ENT_QUOTES, 'UTF-8') ?></p>
+                      <?php endif; ?>
+                    </div>
+                  <?php endif; ?>
+
+                  <?php if (($promo['url'] ?? '') !== ''): ?>
+                    <a class="btn btn-amber" href="<?= htmlspecialchars((string) $promo['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
+                      <?= htmlspecialchars((string) $promo['boton'], ENT_QUOTES, 'UTF-8') ?>
+                    </a>
+                  <?php endif; ?>
+                </div>
               </div>
             <?php endforeach; ?>
           </div>
-        </div>
-
-        <!-- CUADRO DE PROMOCIONES: IMAGEN, VIDEO O AMBOS -->
-        <div class="promo-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <h2 style="margin:0;font-size:1.05rem;">Promociones</h2>
-            <span class="muted" style="font-size:0.78rem;">Soporta imagen, video o ambos</span>
-          </div>
-
-          <?php foreach ($promoExterna['promociones'] as $promo): ?>
-            <div class="promo-item">
-              <span class="ad-tag"><?= htmlspecialchars((string) $promo['insignia'], ENT_QUOTES, 'UTF-8') ?></span>
-              <div class="promo-fila">
-                <?php if (($promo['imagen'] ?? '') !== '' || ($promo['video'] ?? '') !== ''): ?>
-                  <div class="promo-media-grupo">
-                    <?php if (($promo['imagen'] ?? '') !== ''): ?>
-                      <img class="promo-img" src="<?= htmlspecialchars((string) $promo['imagen'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($promo['titulo'] ?: 'Promoción'), ENT_QUOTES, 'UTF-8') ?>" />
-                    <?php endif; ?>
-                    <?php if (($promo['video'] ?? '') !== ''): ?>
-                      <video class="promo-vid" src="<?= htmlspecialchars((string) $promo['video'], ENT_QUOTES, 'UTF-8') ?>" controls muted playsinline preload="metadata"></video>
-                    <?php endif; ?>
-                  </div>
-                <?php endif; ?>
-
-                <div style="flex:1;min-width:210px;">
-                  <?php if (($promo['subtitulo'] ?? '') !== ''): ?>
-                    <div class="muted" style="font-size:0.78rem;margin-bottom:2px;"><?= htmlspecialchars((string) $promo['subtitulo'], ENT_QUOTES, 'UTF-8') ?></div>
-                  <?php endif; ?>
-                  <?php if (($promo['titulo'] ?? '') !== ''): ?>
-                    <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;"><?= htmlspecialchars((string) $promo['titulo'], ENT_QUOTES, 'UTF-8') ?></div>
-                  <?php endif; ?>
-                  <?php if (($promo['texto'] ?? '') !== ''): ?>
-                    <p class="muted" style="margin:0;"><?= htmlspecialchars((string) $promo['texto'], ENT_QUOTES, 'UTF-8') ?></p>
-                  <?php endif; ?>
-                </div>
-
-                <?php if (($promo['url'] ?? '') !== ''): ?>
-                  <a class="btn btn-amber" href="<?= htmlspecialchars((string) $promo['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
-                    <?= htmlspecialchars((string) $promo['boton'], ENT_QUOTES, 'UTF-8') ?>
-                  </a>
-                <?php endif; ?>
-              </div>
-            </div>
-          <?php endforeach; ?>
-        </div>
+        <?php endif; ?>
       </section>
 
       <aside>
@@ -3546,6 +3596,27 @@ $top10Semanal = obtenerTop10Semana($pdo);
   };
 
   window.jugarTriqui = function jugarTriqui(celda) {
+    if (!estadoActual || estadoActual.juego !== 'triqui') return;
+    const modo = estadoActual.modo || 'decision';
+    const turnoRol = estadoActual.turno === 'J2' ? 'J2' : 'J1';
+    if (modo !== 'ia') {
+      if (turnoRol === 'J1' && estadoActual.triqui_ocupado1 && estadoActual.mi_rol_triqui !== 'J1') {
+        mostrarError('No puedes jugar por tu rival: el turno de J1 pertenece a otro jugador.');
+        return;
+      }
+      if (turnoRol === 'J2' && estadoActual.triqui_ocupado2 && estadoActual.mi_rol_triqui !== 'J2') {
+        mostrarError('No puedes jugar por tu rival: el turno de J2 pertenece a otro jugador.');
+        return;
+      }
+      if (turnoRol === 'J1' && estadoActual.mi_rol_triqui === 'J2' && !estadoActual.triqui_ocupado1) {
+        mostrarError('Ya estás en J2; no puedes jugar por el rival J1.');
+        return;
+      }
+      if (turnoRol === 'J2' && estadoActual.mi_rol_triqui === 'J1' && !estadoActual.triqui_ocupado2) {
+        mostrarError('Ya estás en J1; no puedes jugar por el rival J2.');
+        return;
+      }
+    }
     window.enviarAccion('jugar_triqui', { celda });
   };
 
@@ -3696,7 +3767,9 @@ $top10Semanal = obtenerTop10Semana($pdo);
       const rondaCerrada = Boolean(data.ganador) || Number(data.empate || 0) === 1;
       const puestoBloqueado = modo !== 'ia' && (
         (turnoRol === 'J1' && data.triqui_ocupado1 && data.mi_rol_triqui !== 'J1') ||
-        (turnoRol === 'J2' && data.triqui_ocupado2 && data.mi_rol_triqui !== 'J2')
+        (turnoRol === 'J2' && data.triqui_ocupado2 && data.mi_rol_triqui !== 'J2') ||
+        (turnoRol === 'J1' && data.mi_rol_triqui === 'J2' && !data.triqui_ocupado1) ||
+        (turnoRol === 'J2' && data.mi_rol_triqui === 'J1' && !data.triqui_ocupado2)
       );
 
       document.querySelectorAll('#gridTriqui .celda-t').forEach((btn, idx) => {
@@ -3715,7 +3788,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
           avisoEl.textContent = data.mensaje_final || 'Ronda finalizada. Pulsa "Siguiente ronda".';
         } else {
           const quienToca = (modo === 'ia' && turnoRol === 'J2') ? 'IA' : (turnoRol === 'J1' ? ap1 : ap2);
-          avisoEl.textContent = `Ronda ${Number(data.ronda_triqui || 1)} · Turno de ${quienToca} (${turnoRol}) con ficha ${fichaTurno}.`;
+          const extraBloqueo = puestoBloqueado ? ' · Esperando jugada de tu rival' : '';
+          avisoEl.textContent = `Ronda ${Number(data.ronda_triqui || 1)} · Turno de ${quienToca} (${turnoRol}) con ficha ${fichaTurno}${extraBloqueo}.`;
         }
       }
       if (bannerEl) {
@@ -3929,49 +4003,39 @@ $top10Semanal = obtenerTop10Semana($pdo);
   });
 
   setInterval(() => {
-    if (!estadoActual || estadoActual.juego !== 'triqui' || estadoActual.modo !== 'infinito' || estadoActual.ganador || estadoActual.empate) {
-      return;
-    }
-    const fichaT = estadoActual.ficha_turno || 'X';
-    if (fichaT === 'X') {
-      const sigX = Math.max(0, Number(estadoActual.reloj_x ?? 120) - 1);
-      estadoActual.reloj_x = sigX;
-      if (sigX === 0) {
-        renderizarTodo(estadoActual);
-        consultarEstado();
-        return;
-      }
+    if (!estadoActual || estadoActual.juego !== 'triqui' || estadoActual.modo !== 'infinito') return;
+    if (estadoActual.ganador || Number(estadoActual.empate || 0) === 1) return;
+    const fichaTurno = estadoActual.ficha_turno || (estadoActual.turno === 'J2' ? estadoActual.triqui_ficha_j2 : estadoActual.triqui_ficha_j1);
+    if (fichaTurno === 'X') {
+      estadoActual.reloj_x = Math.max(0, Number(estadoActual.reloj_x ?? 120) - 1);
     } else {
-      const sigO = Math.max(0, Number(estadoActual.reloj_o ?? 120) - 1);
-      estadoActual.reloj_o = sigO;
-      if (sigO === 0) {
-        renderizarTodo(estadoActual);
-        consultarEstado();
-        return;
-      }
+      estadoActual.reloj_o = Math.max(0, Number(estadoActual.reloj_o ?? 120) - 1);
     }
-    renderizarTodo(estadoActual);
+    const rxEl = document.getElementById('relojTextoX');
+    const roEl = document.getElementById('relojTextoO');
+    if (rxEl) rxEl.textContent = formatearReloj(estadoActual.reloj_x);
+    if (roEl) roEl.textContent = formatearReloj(estadoActual.reloj_o);
   }, 1000);
 
-  async function consultarEstado() {
-    if (!SALA_COD || enviandoAccion || consultando) return;
+  async function sincronizarSala() {
+    if (!SALA_COD || consultando || enviandoAccion) return;
     consultando = true;
     try {
-      const url = window.location.pathname
-        + '?sala=' + encodeURIComponent(SALA_COD)
-        + '&uid=' + encodeURIComponent(miUid)
-        + '&json=1&_=' + Date.now();
+      const url = `${window.location.pathname}?sala=${encodeURIComponent(SALA_COD)}&ajax=1&uid=${encodeURIComponent(miUid)}&_=${Date.now()}`;
       const res = await fetch(url, { cache: 'no-store' });
-      const payload = await res.json();
-      const data = payload && payload.estado ? payload.estado : payload;
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
       setEstadoSync('En línea');
-      if (Array.isArray(payload?.ranking)) {
-        renderizarRanking(payload.ranking);
+      if (data && data.ok && data.estado) {
+        const nuevaMarca = Number(data.estado.actualizado || 0);
+        if (nuevaMarca !== ultimoEstado) {
+          ultimoEstado = nuevaMarca;
+          estadoActual = data.estado;
+          renderizarTodo(estadoActual);
+        }
       }
-      if (data && typeof data.actualizado === 'number' && data.actualizado !== ultimoEstado) {
-        ultimoEstado = data.actualizado;
-        estadoActual = data;
-        renderizarTodo(data);
+      if (data && Array.isArray(data.ranking)) {
+        renderizarRanking(data.ranking);
       }
     } catch (e) {
       setEstadoSync('Reconectando...', true);
@@ -3980,7 +4044,12 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
   }
 
-  setInterval(consultarEstado, 1500);
+  if (SALA_COD) {
+    setInterval(sincronizarSala, 1500);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) sincronizarSala();
+    });
+  }
 })();
 </script>
 </body>
