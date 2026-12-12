@@ -1,23 +1,74 @@
 {
-  "patrocinio": {
-    "activo": false,
-    "nombre": "",
-    "direccion": "",
-    "telefono": ""
-  },
-  "multimedia": {
-    "activo": true,
-    "imagenes": [
-      {
-        "url": "ads/DR.jpg",
-        "alt": ""
-      }
-    ],
-    "videos": [
-      {
-        "url": "",
-        "titulo": ""
-      }
-    ]
-  }
+  "directorio": [
+    {
+      "nombre": "",
+      "categoria": "",
+      "direccion": "",
+      "telefono": "",
+      "enlace": ""
+    },
+    {
+      "nombre": "",
+      "categoria": "",
+      "direccion": "",
+      "telefono": "",
+      "enlace": ""
+    },
+    {
+      "nombre": "",
+      "categoria": "",
+      "direccion": "",
+      "telefono": "",
+      "enlace": ""
+    },
+    {
+      "nombre": "",
+      "categoria": "",
+      "direccion": "",
+      "telefono": "",
+      "enlace": ""
+    }
+  ],
+  "promociones": [
+    {
+      "insignia": "Dracorith",
+      "subtitulo": "",
+      "titulo": "",
+      "texto": "",
+      "imagen": "ads/DR.jpg",
+      "video": "",
+      "boton": "",
+      "url": ""
+    },
+    {
+      "insignia": "",
+      "subtitulo": "",
+      "titulo": "",
+      "texto": "",
+      "imagen": "",
+      "video": "",
+      "boton": "",
+      "url": ""
+    },
+    {
+      "insignia": "",
+      "subtitulo": "",
+      "titulo": "",
+      "texto": "",
+      "imagen": "",
+      "video": "",
+      "boton": "",
+      "url": ""
+    },
+    {
+      "insignia": "",
+      "subtitulo": "",
+      "titulo": "",
+      "texto": "",
+      "imagen": "",
+      "video": "",
+      "boton": "",
+      "url": ""
+    }
+  ]
 }
