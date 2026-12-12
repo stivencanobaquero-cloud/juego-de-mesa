@@ -37,6 +37,50 @@ const REGLAS_MODO = [
     'ia' => 'Duelo contra la IA: en cada ronda rota la ficha X/O y alterna quién abre.',
 ];
 
+const TEMAS_DIARIOS_INICIO = [
+    ['nombre' => 'Aurora Cian', 'a' => 'rgba(56, 189, 248, 0.25)', 'b' => 'rgba(129, 140, 248, 0.21)', 'c' => 'rgba(34, 197, 94, 0.10)', 'acento' => '#38bdf8'],
+    ['nombre' => 'Brasa Ámbar', 'a' => 'rgba(245, 158, 11, 0.24)', 'b' => 'rgba(251, 113, 133, 0.19)', 'c' => 'rgba(56, 189, 248, 0.10)', 'acento' => '#f59e0b'],
+    ['nombre' => 'Bosque Esmeralda', 'a' => 'rgba(16, 185, 129, 0.24)', 'b' => 'rgba(56, 189, 248, 0.18)', 'c' => 'rgba(250, 204, 21, 0.09)', 'acento' => '#10b981'],
+    ['nombre' => 'Nebulosa Violeta', 'a' => 'rgba(168, 85, 247, 0.25)', 'b' => 'rgba(56, 189, 248, 0.20)', 'c' => 'rgba(244, 114, 182, 0.11)', 'acento' => '#a855f7'],
+    ['nombre' => 'Rubí Eléctrico', 'a' => 'rgba(244, 63, 94, 0.23)', 'b' => 'rgba(245, 158, 11, 0.18)', 'c' => 'rgba(129, 140, 248, 0.11)', 'acento' => '#f43f5e'],
+    ['nombre' => 'Laguna Turquesa', 'a' => 'rgba(20, 184, 166, 0.25)', 'b' => 'rgba(99, 102, 241, 0.20)', 'c' => 'rgba(52, 211, 153, 0.10)', 'acento' => '#14b8a6'],
+    ['nombre' => 'Sol Dorado', 'a' => 'rgba(234, 179, 8, 0.23)', 'b' => 'rgba(56, 189, 248, 0.18)', 'c' => 'rgba(251, 146, 60, 0.12)', 'acento' => '#eab308'],
+];
+
+function obtenerTemaDiarioInicio(int $ts): array {
+    $tz = new DateTimeZone(date_default_timezone_get() ?: 'America/Bogota');
+    $diaAnio = (int) (new DateTimeImmutable('@' . $ts))->setTimezone($tz)->format('z');
+    $idx = $diaAnio % count(TEMAS_DIARIOS_INICIO);
+    return TEMAS_DIARIOS_INICIO[$idx];
+}
+
+function cargarPromoExterna(): array {
+    $defecto = [
+        'etiqueta' => 'Marca · Canal · Torneo',
+        'titulo' => 'Espacio listo para tu marca, canal o torneo',
+        'texto' => 'Edita el archivo promo.json cuando quieras cambiar este anuncio sin tocar index.php.',
+        'boton' => 'Visitar',
+        'url' => '',
+    ];
+    $rutas = [__DIR__ . '/promo.json', __DIR__ . '/data/promo.json'];
+    foreach ($rutas as $ruta) {
+        if (is_file($ruta) && is_readable($ruta)) {
+            $raw = file_get_contents($ruta);
+            $data = is_string($raw) ? json_decode($raw, true) : null;
+            if (is_array($data)) {
+                return [
+                    'etiqueta' => trim((string) ($data['etiqueta'] ?? $defecto['etiqueta'])) ?: $defecto['etiqueta'],
+                    'titulo' => trim((string) ($data['titulo'] ?? $defecto['titulo'])),
+                    'texto' => trim((string) ($data['texto'] ?? $defecto['texto'])),
+                    'boton' => trim((string) ($data['boton'] ?? $defecto['boton'])) ?: $defecto['boton'],
+                    'url' => trim((string) ($data['url'] ?? '')),
+                ];
+            }
+        }
+    }
+    return $defecto;
+}
+
 function abrirBaseDatos(): PDO {
     $dataDir = getenv('SALAS_DATA_DIR') ?: (is_writable(__DIR__ . '/data') ? __DIR__ . '/data' : (is_writable(__DIR__) ? __DIR__ : sys_get_temp_dir()));
     if (!is_dir($dataDir) && is_writable(__DIR__)) {
@@ -702,13 +746,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($accion === 'sincronizar_apodo') {
                 if ($apodo === '') throw new RuntimeException('Escribe un apodo antes de aplicarlo.');
-                $jx = (string) ($sala['jugador_x_id'] ?? '');
-                $jo = (string) ($sala['jugador_o_id'] ?? '');
-                $p1 = (string) ($sala['ppt_id1'] ?? '');
-                $p2 = (string) ($sala['ppt_id2'] ?? '');
-                $d1 = (string) ($sala['dados_id1'] ?? '');
-                $d2 = (string) ($sala['dados_id2'] ?? '');
-
                 $pdo->prepare('
                     UPDATE salas SET
                         triqui_apodo1 = CASE WHEN jugador_x_id = :u THEN :ap ELSE triqui_apodo1 END,
@@ -1392,6 +1429,8 @@ if (isset($_GET['json']) && $_GET['json'] === '1' && $salaActual) {
 $top10Semanal = obtenerTop10Semana($pdo);
 $estadoInicial = $salaActual ? construirEstadoSala($salaActual, time(), $serverUid) : null;
 $juegoActivo = $estadoInicial['juego'] ?? 'triqui';
+$temaDiario = obtenerTemaDiarioInicio($ahoraRequest);
+$promoExterna = cargarPromoExterna();
 
 function formatearComparativaMensual(array $v): string {
     $act = (int) ($v['actual'] ?? 0);
@@ -1415,64 +1454,115 @@ function formatearComparativaMensual(array $v): string {
   <title><?= $salaActual ? 'Sala ' . htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') . ' · Arena Multijugador' : 'Arena Multijugador' ?></title>
   <style>
     :root {
-      --bg: #050814;
-      --surface: rgba(12, 20, 36, 0.90);
-      --surface-elevated: rgba(17, 28, 50, 0.96);
-      --surface-tile: rgba(23, 37, 65, 0.94);
-      --border: rgba(128, 162, 216, 0.22);
-      --border-strong: rgba(56, 189, 248, 0.48);
+      --bg: #040711;
+      --surface: rgba(13, 22, 41, 0.93);
+      --surface-elevated: rgba(18, 30, 55, 0.97);
+      --surface-tile: rgba(24, 39, 70, 0.95);
+      --border: rgba(138, 174, 228, 0.24);
+      --border-strong: rgba(56, 189, 248, 0.52);
       --txt: #f5f8fd;
       --muted: #9eb0cc;
       --cyan: #38bdf8;
       --indigo: #818cf8;
+      --violet: #a855f7;
       --rose: #fb7185;
       --emerald: #22c55e;
       --amber: #f59e0b;
       --danger: #ef4444;
+      --dia-a: <?= $mostrarInicio ? $temaDiario['a'] : 'rgba(56, 189, 248, 0.24)' ?>;
+      --dia-b: <?= $mostrarInicio ? $temaDiario['b'] : 'rgba(129, 140, 248, 0.21)' ?>;
+      --dia-c: <?= $mostrarInicio ? $temaDiario['c'] : 'rgba(34, 197, 94, 0.10)' ?>;
+      --dia-acento: <?= $mostrarInicio ? $temaDiario['acento'] : '#38bdf8' ?>;
     }
     * { box-sizing: border-box; }
     @keyframes popIn {
       0% { opacity: 0; transform: scale(0.86); }
       100% { opacity: 1; transform: scale(1); }
     }
+    @keyframes vueloMosquita {
+      0% { transform: translate(0px, 0px) rotate(6deg); }
+      25% { transform: translate(42px, -24px) rotate(-8deg); }
+      50% { transform: translate(86px, 8px) rotate(10deg); }
+      75% { transform: translate(34px, 26px) rotate(-6deg); }
+      100% { transform: translate(0px, 0px) rotate(6deg); }
+    }
+    @keyframes caminataBicho {
+      0% { transform: translateX(0px) scaleX(1); }
+      45% { transform: translateX(64px) scaleX(1); }
+      50% { transform: translateX(64px) scaleX(-1); }
+      95% { transform: translateX(0px) scaleX(-1); }
+      100% { transform: translateX(0px) scaleX(1); }
+    }
     body {
       margin: 0;
       font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       color: var(--txt);
       min-height: 100vh;
+      overflow-x: hidden;
       background-color: var(--bg);
       background-image:
-        radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.22), transparent 36%),
-        radial-gradient(circle at 88% 12%, rgba(129, 140, 248, 0.19), transparent 38%),
-        radial-gradient(circle at 52% 94%, rgba(34, 197, 94, 0.09), transparent 44%),
+        radial-gradient(circle at 12% 8%, var(--dia-a), transparent 38%),
+        radial-gradient(circle at 88% 12%, var(--dia-b), transparent 40%),
+        radial-gradient(circle at 52% 94%, var(--dia-c), transparent 46%),
         linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
         linear-gradient(180deg, #090f1f 0%, #060a14 58%, #04070e 100%);
       background-size: auto, auto, auto, 36px 36px, 36px 36px, auto;
     }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+    .bichos-capa {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      overflow: hidden;
+    }
+    .mosquita {
+      position: fixed;
+      top: 118px;
+      right: 12%;
+      width: 26px;
+      height: 22px;
+      animation: vueloMosquita 9.5s ease-in-out infinite;
+      filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.45));
+    }
+    .escarabajo {
+      position: fixed;
+      bottom: 24px;
+      left: 7%;
+      width: 28px;
+      height: 18px;
+      animation: caminataBicho 14s linear infinite;
+      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.35));
+    }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; position: relative; z-index: 3; }
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
       padding: 15px 22px;
       background: var(--surface-elevated);
       border: 1px solid var(--border);
-      border-bottom: 2px solid rgba(56, 189, 248, 0.34);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+      border-top: 2px solid var(--dia-acento);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.46);
       border-radius: 20px; margin-bottom: 22px;
     }
     .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .brand-mark {
       width: 38px; height: 38px; border-radius: 12px;
-      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      background: linear-gradient(135deg, var(--dia-acento), var(--indigo));
       color: #050a14; font-weight: 900; font-size: 0.98rem;
       display: inline-flex; align-items: center; justify-content: center;
-      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.28);
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.25);
     }
     .brand-title { font-size: 1.24rem; font-weight: 800; letter-spacing: -0.01em; }
     .pill-creator {
       display: inline-flex; align-items: center; gap: 6px;
       background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.36);
       color: #bae6fd; padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
+    }
+    .pill-tema-dia {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.36);
+      color: #fde68a; padding: 5px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
     }
     .pill-vistas {
       display: inline-flex; align-items: center; gap: 6px;
@@ -1487,22 +1577,69 @@ function formatearComparativaMensual(array $v): string {
     .sync-dot::before {
       content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
     }
-    .grid-main { display: grid; grid-template-columns: 1.58fr 1fr; gap: 22px; align-items: start; }
+
+    .grid-main { display: grid; grid-template-columns: 1.55fr 1fr; gap: 22px; align-items: start; }
     @media (max-width: 880px) { .grid-main { grid-template-columns: 1fr; } }
+
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
       border-radius: 22px;
       padding: 22px;
       position: relative;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
     .card + .card { margin-top: 18px; }
+
+    /* Identidad visual por juego */
+    .card.tema-triqui {
+      border-top: 3px solid var(--cyan);
+      box-shadow: 0 16px 36px rgba(56, 189, 248, 0.12);
+    }
+    .card.tema-ahorcado {
+      border-top: 3px solid var(--amber);
+      box-shadow: 0 16px 36px rgba(245, 158, 11, 0.12);
+    }
+    .card.tema-ppt {
+      border-top: 3px solid var(--violet);
+      box-shadow: 0 16px 36px rgba(168, 85, 247, 0.13);
+    }
+    .card.tema-dados {
+      border-top: 3px solid var(--emerald);
+      box-shadow: 0 16px 36px rgba(34, 197, 94, 0.12);
+    }
+
     .card-header {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
     }
-    .divider { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
+    .subpanel {
+      background: rgba(9, 16, 32, 0.74);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px;
+    }
+    .subpanel + .subpanel { margin-top: 12px; }
+
+    .promo-box {
+      margin-top: 18px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(168, 85, 247, 0.11), rgba(245, 158, 11, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-left: 4px solid var(--dia-acento);
+      border-radius: 18px;
+      padding: 16px 18px;
+    }
+    .promo-fila {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      margin-top: 6px;
+    }
+    .ad-tag {
+      display: inline-block; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: #e0f2fe; background: rgba(56, 189, 248, 0.22); border: 1px solid rgba(56, 189, 248, 0.40);
+      border-radius: 999px; padding: 3px 10px; margin-bottom: 6px;
+    }
+
     .ads-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -1510,9 +1647,9 @@ function formatearComparativaMensual(array $v): string {
       margin-top: 12px;
     }
     .ad-media-card {
-      background: #090f1f;
-      border: 1px solid var(--border);
-      border-radius: 15px;
+      background: #080e1d;
+      border: 1px solid rgba(129, 140, 248, 0.34);
+      border-radius: 16px;
       padding: 10px;
       overflow: hidden;
       display: flex;
@@ -1524,18 +1661,25 @@ function formatearComparativaMensual(array $v): string {
       width: 100%;
       height: auto;
       max-height: 360px;
-      border-radius: 10px;
+      border-radius: 11px;
       object-fit: contain;
       display: block;
     }
-    .ad-box {
-      background: rgba(56, 189, 248, 0.08); border: 1px dashed rgba(56, 189, 248, 0.38);
-      border-radius: 16px; padding: 14px 16px; margin-top: 20px;
+
+    .juegos-pizarra {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;
     }
-    .ad-tag {
-      display: inline-block; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
-      color: #bae6fd; background: rgba(56, 189, 248, 0.18); border-radius: 999px; padding: 3px 9px; margin-bottom: 6px;
+    @media (max-width: 600px) { .juegos-pizarra { grid-template-columns: 1fr; } }
+    .juego-chip-card {
+      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 13px;
     }
+    .juego-chip-card.c-triqui { border-left: 3px solid var(--cyan); }
+    .juego-chip-card.c-ahorcado { border-left: 3px solid var(--amber); }
+    .juego-chip-card.c-ppt { border-left: 3px solid var(--violet); }
+    .juego-chip-card.c-dados { border-left: 3px solid var(--emerald); }
+    .juego-chip-card strong { display: block; font-size: 0.9rem; margin-bottom: 2px; }
+    .juego-chip-card span { font-size: 0.8rem; color: var(--muted); }
+
     h1, h2, h3 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; letter-spacing: -0.01em; }
     h2 { font-size: 1.08rem; letter-spacing: -0.01em; }
@@ -1546,7 +1690,7 @@ function formatearComparativaMensual(array $v): string {
       border-radius: 12px; padding: 10px 14px; font-size: 0.92rem; outline: none;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .input:focus, select:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15); }
+    .input:focus, select:focus { border-color: var(--dia-acento); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15); }
     .btn {
       border: 1px solid transparent; border-radius: 12px; padding: 10px 15px; font-size: 0.9rem;
       font-weight: 700; cursor: pointer; color: var(--txt); background: var(--surface-tile);
@@ -1558,8 +1702,11 @@ function formatearComparativaMensual(array $v): string {
     .btn:disabled { opacity: 0.42; cursor: not-allowed; }
     .btn-primary { background: linear-gradient(135deg, #0284c7, #4f46e5); }
     .btn-ok { background: linear-gradient(135deg, #16a34a, #059669); }
+    .btn-amber { background: linear-gradient(135deg, #d97706, #b45309); }
+    .btn-violet { background: linear-gradient(135deg, #7e22ce, #db2777); }
     .btn-sec { background: var(--surface-tile); border-color: var(--border); }
     .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+
     .alert-err {
       background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.5);
       border-left: 4px solid var(--danger);
@@ -1573,7 +1720,7 @@ function formatearComparativaMensual(array $v): string {
       animation: popIn 0.2s ease;
     }
     .aviso-turno {
-      background: rgba(56, 189, 248, 0.08); border: 1px solid var(--border);
+      background: rgba(56, 189, 248, 0.09); border: 1px solid var(--border);
       border-radius: 12px; padding: 9px 13px; margin-bottom: 12px; font-size: 0.88rem; color: #dbeafe;
     }
     .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
@@ -1585,6 +1732,7 @@ function formatearComparativaMensual(array $v): string {
     .score-box.emp { border-top: 3px solid var(--emerald); }
     .score-box .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .score-box .val { font-size: 1.5rem; font-weight: 900; margin-top: 4px; }
+
     .roles-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
     .rol-card {
       background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px;
@@ -1596,81 +1744,90 @@ function formatearComparativaMensual(array $v): string {
       background: rgba(34, 197, 94, 0.11);
       box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25);
     }
+
+    /* Triqui */
     .triqui-grid {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px;
-      max-width: 366px; margin: 16px auto; padding: 12px;
-      background: rgba(9, 15, 29, 0.72); border: 1px solid var(--border); border-radius: 20px;
+      max-width: 368px; margin: 16px auto; padding: 13px;
+      background: linear-gradient(160deg, rgba(14, 27, 52, 0.88), rgba(9, 15, 29, 0.88));
+      border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 22px;
     }
     .celda-t {
-      aspect-ratio: 1 / 1; border-radius: 15px; border: 1px solid var(--border);
+      aspect-ratio: 1 / 1; border-radius: 15px; border: 1px solid rgba(125, 211, 252, 0.24);
       background: var(--surface-tile); color: var(--txt); font-size: 2.25rem; font-weight: 900;
       cursor: pointer; position: relative; display: flex; align-items: center; justify-content: center;
       transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
     }
-    .celda-t:hover:not(:disabled) { border-color: var(--border-strong); background: rgba(30, 48, 84, 0.96); }
+    .celda-t:hover:not(:disabled) { border-color: var(--cyan); background: rgba(29, 52, 92, 0.96); }
     .celda-t:disabled { cursor: default; }
     .celda-t.ficha-x { color: var(--cyan); animation: popIn 0.18s ease; }
     .celda-t.ficha-o { color: var(--rose); animation: popIn 0.18s ease; }
-    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.18); box-shadow: inset 0 0 14px rgba(34, 197, 94, 0.22); }
+    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.20); box-shadow: inset 0 0 14px rgba(34, 197, 94, 0.24); }
     .ttl-chip { position: absolute; bottom: 6px; right: 9px; font-size: 0.72rem; font-weight: 800; color: var(--amber); }
     .ttl-chip.urgente { color: var(--rose); }
 
+    /* Ahorcado */
     .ahorcado-stage {
       display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 16px; padding: 15px; margin: 12px 0;
+      background: linear-gradient(150deg, rgba(36, 26, 12, 0.72), rgba(18, 28, 48, 0.92));
+      border: 1px solid rgba(245, 158, 11, 0.34); border-radius: 16px; padding: 15px; margin: 12px 0;
     }
     .ahorcado-svg-wrap {
-      width: 140px; height: 155px; background: #070c17; border: 1px solid var(--border);
+      width: 140px; height: 155px; background: #090c14; border: 1px solid rgba(245, 158, 11, 0.28);
       border-radius: 13px; display: flex; align-items: center; justify-content: center;
     }
     .ahorcado-body-part {
       stroke: var(--rose); stroke-width: 3.5; stroke-linecap: round; fill: none; display: none;
     }
     .ahorcado-body-part.visible { display: inline; animation: popIn 0.2s ease; }
-
     .palabra-slots { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; font-size: 1.5rem; font-weight: 800; }
     .slot-let {
-      min-width: 34px; height: 44px; border-bottom: 3px solid var(--cyan);
+      min-width: 34px; height: 44px; border-bottom: 3px solid var(--amber);
       display: inline-flex; align-items: center; justify-content: center;
-      background: rgba(13, 20, 34, 0.85); border-radius: 8px 8px 0 0; padding: 0 6px;
+      background: rgba(13, 20, 34, 0.88); border-radius: 8px 8px 0 0; padding: 0 6px;
       animation: popIn 0.18s ease;
     }
     .letras-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; margin-top: 10px; }
     .btn-letra {
-      padding: 8px 0; border-radius: 9px; border: 1px solid var(--border);
+      padding: 8px 0; border-radius: 9px; border: 1px solid rgba(245, 158, 11, 0.24);
       background: var(--surface-tile); color: var(--txt); font-weight: 700; cursor: pointer;
     }
-    .btn-letra:hover:not(:disabled) { border-color: var(--cyan); }
+    .btn-letra:hover:not(:disabled) { border-color: var(--amber); }
     .btn-letra.acierto { border-color: var(--emerald); color: #86efac; background: rgba(34, 197, 94, 0.14); }
     .btn-letra.fallo { border-color: var(--rose); color: #fda4af; background: rgba(251, 113, 133, 0.14); }
     .btn-letra:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* PPT */
     .ppt-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
     .btn-ppt {
-      padding: 18px 10px; border-radius: 15px; border: 1px solid var(--border);
-      background: var(--surface-tile); color: var(--txt); font-size: 1rem; font-weight: 800; cursor: pointer;
+      padding: 18px 10px; border-radius: 16px; border: 1px solid rgba(168, 85, 247, 0.34);
+      background: linear-gradient(160deg, rgba(42, 22, 68, 0.78), rgba(24, 39, 70, 0.95));
+      color: var(--txt); font-size: 1rem; font-weight: 800; cursor: pointer;
       transition: border-color 0.15s ease, transform 0.12s ease;
     }
-    .btn-ppt:hover:not(:disabled) { border-color: var(--cyan); transform: translateY(-1px); }
+    .btn-ppt:hover:not(:disabled) { border-color: var(--violet); transform: translateY(-1px); }
     .btn-ppt:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    /* Dados */
     .dados-arena {
       display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0;
     }
     @media (max-width: 600px) { .dados-arena { grid-template-columns: 1fr; } }
     .dado-panel {
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 16px; padding: 14px; text-align: center;
+      background: linear-gradient(160deg, rgba(12, 42, 36, 0.68), rgba(24, 39, 70, 0.95));
+      border: 1px solid rgba(34, 197, 94, 0.30); border-radius: 16px; padding: 14px; text-align: center;
       transition: border-color 0.15s ease;
     }
     .dado-panel.turno-ahora { border-color: var(--emerald); box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25); }
-    .dados-par {
-      display: flex; justify-content: center; gap: 10px; margin: 10px 0;
-    }
+    .dados-par { display: flex; justify-content: center; gap: 10px; margin: 10px 0; }
     .dado-cubo {
       width: 54px; height: 54px; border-radius: 13px;
-      background: #091020; border: 1px solid var(--border-strong);
+      background: #081218; border: 1px solid rgba(34, 197, 94, 0.52);
       display: inline-flex; align-items: center; justify-content: center;
-      font-size: 1.5rem; font-weight: 900; color: var(--cyan);
+      font-size: 1.5rem; font-weight: 900; color: var(--emerald);
       animation: popIn 0.2s ease;
     }
+
     .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .rank-item, .hist-item {
       background: var(--surface-tile); border: 1px solid var(--border); border-radius: 12px;
@@ -1685,12 +1842,34 @@ function formatearComparativaMensual(array $v): string {
   </style>
 </head>
 <body>
+<div class="bichos-capa" aria-hidden="true">
+  <!-- Mosquita / luciérnaga en movimiento -->
+  <svg class="mosquita" viewBox="0 0 28 24" fill="none">
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(224,242,254,0.45)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(224,242,254,0.45)" />
+    <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#facc15" />
+    <circle cx="8.5" cy="13.5" r="2.6" fill="#1e293b" />
+    <circle cx="7.6" cy="12.8" r="0.8" fill="#ffffff" />
+    <path d="M12 18L10 22M15 18L17 22M7 15L4 18" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round" />
+  </svg>
+  <!-- Pequeño escarabajo / bicho en movimiento -->
+  <svg class="escarabajo" viewBox="0 0 32 20" fill="none">
+    <ellipse cx="17" cy="12" rx="8.5" ry="5.2" fill="#38bdf8" />
+    <line x1="17" y1="7" x2="17" y2="17" stroke="#082f49" stroke-width="1.4" />
+    <circle cx="8" cy="12" r="3.4" fill="#0f172a" />
+    <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#bae6fd" stroke-width="1.3" stroke-linecap="round" />
+  </svg>
+</div>
+
 <div class="wrap">
   <header class="topbar">
     <div class="brand-group">
       <span class="brand-mark">AM</span>
       <span class="brand-title">Arena Multijugador</span>
       <span class="pill-creator">Creador: Stiven Cano</span>
+      <?php if ($mostrarInicio || !$salaActual): ?>
+        <span class="pill-tema-dia">Ambiente del día: <?= htmlspecialchars($temaDiario['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+      <?php endif; ?>
       <span id="vistasMensualesBadge" class="pill-vistas">Vistas: <?= htmlspecialchars(formatearComparativaMensual($vistasMensuales), ENT_QUOTES, 'UTF-8') ?></span>
       <?php if ($salaActual): ?>
         <span id="estadoSync" class="sync-dot">En línea</span>
@@ -1717,40 +1896,56 @@ function formatearComparativaMensual(array $v): string {
         <div class="card-header">
           <div>
             <h1 style="margin-bottom:4px;">Crear o entrar a una sala</h1>
-            <p class="muted" style="margin:0;">Crea una sala con juego y modo a tu medida o entra directamente con un código.</p>
+            <p class="muted" style="margin:0;">Elige juego y modo para abrir una partida o entra directo con un código.</p>
           </div>
         </div>
 
-        <form method="POST" class="row" onsubmit="return prepararForm(this);">
-          <input type="hidden" name="accion" value="crear_sala" />
-          <input type="hidden" name="apodo" value="" />
-          <input type="hidden" name="uid" value="" />
-          <select name="juego_inicial" class="input">
-            <?php foreach (NOMBRES_JUEGO as $k => $nom): ?>
-              <option value="<?= $k ?>"><?= htmlspecialchars($nom, ENT_QUOTES, 'UTF-8') ?></option>
-            <?php endforeach; ?>
-          </select>
-          <select name="modo_inicial" class="input">
-            <?php foreach (NOMBRES_MODO as $k => $nom): ?>
-              <option value="<?= $k ?>"><?= htmlspecialchars($nom, ENT_QUOTES, 'UTF-8') ?></option>
-            <?php endforeach; ?>
-          </select>
-          <button type="submit" class="btn btn-primary">Crear sala</button>
-        </form>
+        <div class="subpanel">
+          <div class="muted" style="margin-bottom:8px;font-weight:700;color:#e2e8f0;">Nueva sala</div>
+          <form method="POST" class="row" onsubmit="return prepararForm(this);">
+            <input type="hidden" name="accion" value="crear_sala" />
+            <input type="hidden" name="apodo" value="" />
+            <input type="hidden" name="uid" value="" />
+            <select name="juego_inicial" class="input">
+              <?php foreach (NOMBRES_JUEGO as $k => $nom): ?>
+                <option value="<?= $k ?>"><?= htmlspecialchars($nom, ENT_QUOTES, 'UTF-8') ?></option>
+              <?php endforeach; ?>
+            </select>
+            <select name="modo_inicial" class="input">
+              <?php foreach (NOMBRES_MODO as $k => $nom): ?>
+                <option value="<?= $k ?>"><?= htmlspecialchars($nom, ENT_QUOTES, 'UTF-8') ?></option>
+              <?php endforeach; ?>
+            </select>
+            <button type="submit" class="btn btn-primary">Crear sala</button>
+          </form>
+        </div>
 
-        <hr class="divider" />
+        <div class="subpanel">
+          <div class="muted" style="margin-bottom:8px;font-weight:700;color:#e2e8f0;">Unirse por código</div>
+          <form method="POST" class="row" onsubmit="return prepararForm(this);">
+            <input type="hidden" name="accion" value="entrar_codigo" />
+            <input type="hidden" name="apodo" value="" />
+            <input type="hidden" name="uid" value="" />
+            <input type="text" name="codigo_ingreso" class="input" maxlength="8" placeholder="Código (ej. A1B2C)" style="text-transform:uppercase;width:185px;" />
+            <button type="submit" class="btn btn-ok">Entrar a sala</button>
+          </form>
+        </div>
 
-        <form method="POST" class="row" onsubmit="return prepararForm(this);">
-          <input type="hidden" name="accion" value="entrar_codigo" />
-          <input type="hidden" name="apodo" value="" />
-          <input type="hidden" name="uid" value="" />
-          <input type="text" name="codigo_ingreso" class="input" maxlength="8" placeholder="Código (ej. A1B2C)" style="text-transform:uppercase;width:185px;" />
-          <button type="submit" class="btn btn-ok">Entrar a sala</button>
-        </form>
-
-        <div class="ad-box">
-          <span class="ad-tag">Publicidad</span>
-          <p class="muted" style="margin:0;">Espacio promocional disponible para tu marca, canal o torneo.</p>
+        <div class="promo-box">
+          <span class="ad-tag"><?= htmlspecialchars($promoExterna['etiqueta'], ENT_QUOTES, 'UTF-8') ?></span>
+          <div class="promo-fila">
+            <div style="flex:1;min-width:210px;">
+              <?php if ($promoExterna['titulo'] !== ''): ?>
+                <div style="font-weight:800;font-size:1.03rem;margin-bottom:4px;"><?= htmlspecialchars($promoExterna['titulo'], ENT_QUOTES, 'UTF-8') ?></div>
+              <?php endif; ?>
+              <p class="muted" style="margin:0;"><?= htmlspecialchars($promoExterna['texto'], ENT_QUOTES, 'UTF-8') ?></p>
+            </div>
+            <?php if ($promoExterna['url'] !== '' && preg_match('#^https?://#i', $promoExterna['url'])): ?>
+              <a class="btn btn-amber" href="<?= htmlspecialchars($promoExterna['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
+                <?= htmlspecialchars($promoExterna['boton'], ENT_QUOTES, 'UTF-8') ?>
+              </a>
+            <?php endif; ?>
+          </div>
         </div>
       </section>
 
@@ -1771,11 +1966,33 @@ function formatearComparativaMensual(array $v): string {
             </ul>
           <?php endif; ?>
         </div>
+
+        <div class="card">
+          <h2>Estilos de cada juego</h2>
+          <div class="juegos-pizarra">
+            <div class="juego-chip-card c-triqui">
+              <strong>Triqui · Cian</strong>
+              <span>Decisión, Infinito 15s, Clásico y Vs IA.</span>
+            </div>
+            <div class="juego-chip-card c-ahorcado">
+              <strong>Ahorcado · Ámbar</strong>
+              <span>Palabra secreta, pista y 6 intentos.</span>
+            </div>
+            <div class="juego-chip-card c-ppt">
+              <strong>PPT · Violeta</strong>
+              <span>Duelo por rondas con rol protegido.</span>
+            </div>
+            <div class="juego-chip-card c-dados">
+              <strong>Dados · Esmeralda</strong>
+              <span>Dos dados por turno al mayor total.</span>
+            </div>
+          </div>
+        </div>
       </aside>
     </div>
   <?php else: ?>
     <div class="grid-main">
-      <section class="card">
+      <section id="tarjetaJuegoPrincipal" class="card tema-<?= htmlspecialchars($juegoActivo, ENT_QUOTES, 'UTF-8') ?>">
         <div class="card-header">
           <div>
             <h1 id="tituloJuegoActivo" style="margin-bottom:2px;"><?= htmlspecialchars(strtoupper(NOMBRES_JUEGO[$juegoActivo] ?? 'JUEGO'), ENT_QUOTES, 'UTF-8') ?></h1>
@@ -1857,7 +2074,7 @@ function formatearComparativaMensual(array $v): string {
           <div class="row" style="margin-bottom:10px;">
             <input id="inputPalabraAh" type="text" class="input" placeholder="Palabra secreta" style="flex:1;min-width:140px;" onkeydown="if(event.key==='Enter'){event.preventDefault();definirPalabraAh();}" />
             <input id="inputPistaAh" type="text" class="input" placeholder="Pista (opcional)" style="flex:1;min-width:140px;" onkeydown="if(event.key==='Enter'){event.preventDefault();definirPalabraAh();}" />
-            <button type="button" class="btn btn-primary" onclick="definirPalabraAh()">Proponer palabra</button>
+            <button type="button" class="btn btn-amber" onclick="definirPalabraAh()">Proponer palabra</button>
             <button type="button" class="btn btn-ok" onclick="enviarAccion('ahorcado_aleatoria', {})">Aleatoria</button>
           </div>
 
@@ -1903,7 +2120,7 @@ function formatearComparativaMensual(array $v): string {
             <button type="button" id="btnPptTijera" class="btn-ppt" onclick="elegirPpt('tijera')">✂️ Tijera</button>
           </div>
           <div class="row">
-            <button type="button" class="btn btn-ok" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda</button>
+            <button type="button" class="btn btn-violet" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda</button>
             <button type="button" class="btn btn-danger" onclick="enviarAccion('ppt_limpiar', {})">Liberar J1/J2</button>
           </div>
         </div>
@@ -1929,9 +2146,9 @@ function formatearComparativaMensual(array $v): string {
             </div>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <button type="button" id="btnTirarDados" class="btn btn-primary" onclick="enviarAccion('dados_tirar', {})">🎲 Tirar mis 2 dados</button>
+            <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="enviarAccion('dados_tirar', {})">🎲 Tirar mis 2 dados</button>
             <div class="row">
-              <button type="button" class="btn btn-ok" onclick="enviarAccion('dados_siguiente_ronda', {})">Siguiente ronda</button>
+              <button type="button" class="btn btn-primary" onclick="enviarAccion('dados_siguiente_ronda', {})">Siguiente ronda</button>
               <button type="button" class="btn btn-danger" onclick="enviarAccion('dados_limpiar', {})">Liberar J1/J2</button>
             </div>
           </div>
@@ -2180,6 +2397,11 @@ function formatearComparativaMensual(array $v): string {
     const juego = data.juego || 'triqui';
     const modo = data.modo || 'decision';
     const dif = data.dificultad || 'dificil';
+
+    const tarjetaJuego = document.getElementById('tarjetaJuegoPrincipal');
+    if (tarjetaJuego) {
+      tarjetaJuego.className = 'card tema-' + juego;
+    }
 
     const tit = document.getElementById('tituloJuegoActivo');
     if (tit) tit.textContent = (NOMBRES_JUEGO[juego] || 'JUEGO').toUpperCase();
