@@ -661,6 +661,56 @@ function calcularJugadaIA(array $tablero, string $dificultad, string $fichaIa = 
     return $mejorMov;
 }
 
+function aplicarMovimientoIaTriqui(
+    PDO $pdo,
+    array &$marcas,
+    array &$casillas,
+    array &$colaX,
+    array &$colaO,
+    string &$turno,
+    int $rondaT,
+    string $fichaJ1,
+    string $fichaJ2,
+    string $dif,
+    ?string &$ganador,
+    array &$linea,
+    int &$empate,
+    ?string &$msgFinal,
+    int &$ptsX,
+    int &$ptsO,
+    int &$empates,
+    string &$rachaJ,
+    string &$rachaQ,
+    int &$rachaN,
+    array &$hist
+): void {
+    $fichaIa = $fichaJ2;
+    $movIa = calcularJugadaIA($marcas, $dif, $fichaIa);
+    if ($movIa >= 0 && ($marcas[$movIa] ?? '') === '') {
+        $marcas[$movIa] = $fichaIa;
+        $casillas[$movIa] = $fichaIa;
+        if ($fichaIa === 'X') $colaX[] = $movIa;
+        else $colaO[] = $movIa;
+
+        $evalIa = evaluarTablero($marcas);
+        if ($evalIa !== null) {
+            $ganador = $evalIa['ganador'];
+            $linea = $evalIa['linea'];
+            $ptsO += PUNTOS_VICTORIA_TRIQUI;
+            [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'triqui', 'IA');
+            $msgFinal = "Ganó la IA con {$fichaIa} en la ronda {$rondaT} (+3 pts)";
+            $hist = agregarHistorial($hist, "Triqui (R{$rondaT}): ganó IA ({$fichaIa})");
+        } elseif (!in_array('', $marcas, true)) {
+            $empate = 1;
+            $empates += 1;
+            $msgFinal = "Empate en la ronda {$rondaT}.";
+            $hist = agregarHistorial($hist, "Triqui (R{$rondaT}): empate");
+        } else {
+            $turno = 'J1';
+        }
+    }
+}
+
 function normalizarPalabraAhorcado(string $texto): string {
     $map = [
         'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U',
@@ -860,14 +910,14 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
         }
     }
 
-    $pptIaActiva = ((int) ($sala['ppt_ia'] ?? 0) === 1) || ($modoActivo === 'ia' && $juegoActivo === 'ppt');
+    $pptIaActiva = ((int) ($sala['ppt_ia'] ?? 0) === 1);
     $pptId1 = (string) ($sala['ppt_id1'] ?? '');
     $pptId2 = (string) ($sala['ppt_id2'] ?? '');
     $miRolPpt = ($uidActual !== '' && $uidActual === $pptId1) ? 'J1' : (($uidActual !== '' && $uidActual === $pptId2) ? 'J2' : '');
     $pptAp1 = limpiarApodo((string) ($sala['ppt_apodo1'] ?? '')) ?: 'Jugador 1';
     $pptAp2 = $pptIaActiva ? 'IA' : (limpiarApodo((string) ($sala['ppt_apodo2'] ?? '')) ?: 'Jugador 2');
 
-    $dadosIaActiva = ((int) ($sala['dados_ia'] ?? 0) === 1) || ($modoActivo === 'ia' && $juegoActivo === 'dados');
+    $dadosIaActiva = ((int) ($sala['dados_ia'] ?? 0) === 1);
     $dadosId1 = (string) ($sala['dados_id1'] ?? '');
     $dadosId2 = (string) ($sala['dados_id2'] ?? '');
     $miRolDados = ($uidActual !== '' && $uidActual === $dadosId1) ? 'J1' : (($uidActual !== '' && $uidActual === $dadosId2) ? 'J2' : '');
@@ -1152,7 +1202,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     return ['ok' => false, 'error' => 'Juego no válido.', 'status' => 400];
                 }
                 $juego = $nuevoJ;
-                if ($juego === 'dados' && ($modo === 'ia' || $dIa === 1) && $t1 === 0 && $t2 === 0 && ($dRonda % 2 === 0)) {
+                if ($juego === 'dados' && $dIa === 1 && $t1 === 0 && $t2 === 0 && ($dRonda % 2 === 0)) {
                     $d1a = random_int(1, 6);
                     $d1b = random_int(1, 6);
                     $t1 = $d1a + $d1b;
@@ -1186,18 +1236,6 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $apT2 = '';
 
                 if ($modo === 'ia') {
-                    $dIa = 1;
-                    $pptIa = 1;
-                    $dId2 = 'IA_BOT';
-                    $dAp2 = 'IA';
-                    $pptId2 = 'IA_BOT';
-                    $pptAp2 = 'IA';
-                    if ($juego === 'dados' && $t1 === 0 && $t2 === 0 && ($dRonda % 2 === 0)) {
-                        $d1a = random_int(1, 6);
-                        $d1b = random_int(1, 6);
-                        $t1 = $d1a + $d1b;
-                        $dTur = 'J2';
-                    }
                     if ($juego === 'ahorcado' && $ahPal === '') {
                         [$ahPal, $ahPista] = palabraAleatoriaAhorcado();
                         $ahPis = $ahPista;
@@ -1284,7 +1322,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     $ganadorNombre = ($modo === 'ia' && $ganadorRol === 'J2')
                         ? 'IA'
                         : (($ganadorRol === 'J1') ? ($apT1 ?: 'Jugador 1') : ($apT2 ?: 'Jugador 2'));
-                    if ($ganador === 'X') $ptsX += PUNTOS_VICTORIA_TRIQUI;
+                    if ($ganadorRol === 'J1') $ptsX += PUNTOS_VICTORIA_TRIQUI;
                     else $ptsO += PUNTOS_VICTORIA_TRIQUI;
                     [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'triqui', $ganadorNombre);
                     $msgFinal = "Ganó {$ganadorNombre} con {$ganador} en la ronda {$rondaT} (+3 pts)";
@@ -1297,35 +1335,19 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     $hist = agregarHistorial($hist, "Triqui (R{$rondaT}): empate");
                 } else {
                     $turno = ($turno === 'J1') ? 'J2' : 'J1';
-                    if ($modo === 'ia' && $turno === 'J2') {
-                        $fichaIa = $fichaJ2;
-                        $movIa = calcularJugadaIA($marcas, $dif, $fichaIa);
-                        if ($movIa >= 0 && $marcas[$movIa] === '') {
-                            $marcas[$movIa] = $fichaIa;
-                            $casillas[$movIa] = $fichaIa;
-                            if ($fichaIa === 'X') $colaX[] = $movIa;
-                            else $colaO[] = $movIa;
-
-                            $evalIa = evaluarTablero($marcas);
-                            if ($evalIa !== null) {
-                                $ganador = $evalIa['ganador'];
-                                $linea = $evalIa['linea'];
-                                if ($ganador === 'X') $ptsX += PUNTOS_VICTORIA_TRIQUI;
-                                else $ptsO += PUNTOS_VICTORIA_TRIQUI;
-                                [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'triqui', 'IA');
-                                $msgFinal = "Ganó la IA con {$fichaIa} en la ronda {$rondaT} (+3 pts)";
-                                $hist = agregarHistorial($hist, "Triqui (R{$rondaT}): ganó IA ({$fichaIa})");
-                            } elseif (!in_array('', $marcas, true)) {
-                                $empate = 1;
-                                $empates += 1;
-                                $msgFinal = "Empate en la ronda {$rondaT}.";
-                                $hist = agregarHistorial($hist, "Triqui (R{$rondaT}): empate");
-                            } else {
-                                $turno = 'J1';
-                            }
-                        }
-                    }
                 }
+                break;
+
+            case 'ia_mover_triqui':
+                if ($modo !== 'ia' || $turno !== 'J2' || $ganador !== null || $empate === 1) {
+                    $pdo->commit();
+                    return ['ok' => false, 'error' => 'No corresponde mover la IA.', 'status' => 409];
+                }
+                aplicarMovimientoIaTriqui(
+                    $pdo, $marcas, $casillas, $colaX, $colaO, $turno,
+                    $rondaT, $fichaJ1, $fichaJ2, $dif, $ganador, $linea,
+                    $empate, $msgFinal, $ptsX, $ptsO, $empates, $rachaJ, $rachaQ, $rachaN, $hist
+                );
                 break;
 
             case 'siguiente_ronda':
@@ -1351,17 +1373,6 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $empate = 0;
                 $msgFinal = null;
 
-                if ($modo === 'ia' && $turno === 'J2') {
-                    $fichaIa = $fichaJ2;
-                    $movIa = calcularJugadaIA($marcas, $dif, $fichaIa);
-                    if ($movIa >= 0) {
-                        $marcas[$movIa] = $fichaIa;
-                        $casillas[$movIa] = $fichaIa;
-                        if ($fichaIa === 'X') $colaX[] = $movIa;
-                        else $colaO[] = $movIa;
-                        $turno = 'J1';
-                    }
-                }
                 $hist = agregarHistorial($hist, "Triqui: ronda {$rondaT} iniciada");
                 break;
 
@@ -1504,19 +1515,28 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $hist = agregarHistorial($hist, 'Ahorcado: tablero limpiado');
                 break;
 
+            case 'ppt_set_modo':
             case 'ppt_toggle_ia':
-                $pptIa = ($pptIa === 1) ? 0 : 1;
+                if ($accion === 'ppt_set_modo') {
+                    $subM = strtolower(trim((string) ($datos['submodo'] ?? 'clasico')));
+                    $pptIa = ($subM === 'ia') ? 1 : 0;
+                } else {
+                    $pptIa = ($pptIa === 1) ? 0 : 1;
+                }
+                $pptJ1 = '';
+                $pptJ2 = '';
+                $pptRes = '';
+                $pptRonda = 1;
+                $pptId1 = '';
+                $pptAp1 = '';
                 if ($pptIa === 1) {
                     $pptId2 = 'IA_BOT';
                     $pptAp2 = 'IA';
-                    if ($pptJ1 === '' && $pptJ2 === '' && $pptRes === '' && ($pptRonda % 2 === 0)) {
-                        $pptJ2 = elegirJugadaPptIA($dif);
-                    }
                 } else {
-                    if ($pptId2 === 'IA_BOT') $pptId2 = '';
-                    if ($pptAp2 === 'IA') $pptAp2 = '';
+                    $pptId2 = '';
+                    $pptAp2 = '';
                 }
-                $hist = agregarHistorial($hist, 'PPT: Rival IA ' . ($pptIa === 1 ? 'activado' : 'desactivado'));
+                $hist = agregarHistorial($hist, 'PPT: ' . ($pptIa === 1 ? 'Vs IA' : 'Partida Clásica'));
                 break;
 
             case 'ppt_elegir':
@@ -1530,10 +1550,11 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     return ['ok' => false, 'error' => 'La ronda ya está resuelta. Pulsa "Siguiente ronda".', 'status' => 409];
                 }
 
-                $esIaAct = ($pptIa === 1 || $modo === 'ia');
+                $esIaAct = ($pptIa === 1);
                 if ($esIaAct) {
                     if ($pptId1 === '') $pptId1 = $uid;
                     if ($apodoLimpio !== '') $pptAp1 = $apodoLimpio;
+                    $pptId2 = 'IA_BOT';
                     $pptAp2 = 'IA';
                     $pptJ1 = $jug;
                     if ($pptJ2 === '') {
@@ -1559,6 +1580,10 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                         $hist = agregarHistorial($hist, "PPT (R{$pptRonda}): empate ({$pptJ1})");
                     }
                 } else {
+                    if ($pptId2 === 'IA_BOT') {
+                        $pptId2 = '';
+                        $pptAp2 = '';
+                    }
                     if ($pptId1 === '' && $uid !== $pptId2) {
                         $pptId1 = $uid;
                         if ($apodoLimpio !== '') $pptAp1 = $apodoLimpio;
@@ -1616,7 +1641,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $pptJ1 = '';
                 $pptJ2 = '';
                 $pptRes = '';
-                if (($pptIa === 1 || $modo === 'ia') && ($pptRonda % 2 === 0)) {
+                if ($pptIa === 1 && ($pptRonda % 2 === 0)) {
                     $pptJ2 = elegirJugadaPptIA($dif);
                 }
                 $hist = agregarHistorial($hist, "PPT: ronda {$pptRonda}");
@@ -1626,36 +1651,38 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $pptJ1 = '';
                 $pptJ2 = '';
                 $pptId1 = '';
-                $pptId2 = ($pptIa === 1 || $modo === 'ia') ? 'IA_BOT' : '';
+                $pptId2 = ($pptIa === 1) ? 'IA_BOT' : '';
                 $pptAp1 = '';
-                $pptAp2 = ($pptIa === 1 || $modo === 'ia') ? 'IA' : '';
+                $pptAp2 = ($pptIa === 1) ? 'IA' : '';
                 $pptRes = '';
                 $pptRonda = 1;
                 $hist = agregarHistorial($hist, 'PPT: puestos liberados');
                 break;
 
+            case 'dados_set_modo':
             case 'dados_toggle_ia':
-                $dIa = ($dIa === 1) ? 0 : 1;
+                if ($accion === 'dados_set_modo') {
+                    $subM = strtolower(trim((string) ($datos['submodo'] ?? 'clasico')));
+                    $dIa = ($subM === 'ia') ? 1 : 0;
+                } else {
+                    $dIa = ($dIa === 1) ? 0 : 1;
+                }
                 $dRes = '';
                 $t1 = 0;
                 $t2 = 0;
+                $dRonda = 1;
+                $dId1 = '';
+                $dAp1 = '';
                 if ($dIa === 1) {
                     $dId2 = 'IA_BOT';
                     $dAp2 = 'IA';
-                    if ($dRonda % 2 === 0) {
-                        $d1a = random_int(1, 6);
-                        $d1b = random_int(1, 6);
-                        $t1 = $d1a + $d1b;
-                        $dTur = 'J2';
-                    } else {
-                        $dTur = 'J1';
-                    }
+                    $dTur = 'J1';
                 } else {
-                    if ($dId2 === 'IA_BOT') $dId2 = '';
-                    if ($dAp2 === 'IA') $dAp2 = '';
+                    $dId2 = '';
+                    $dAp2 = '';
                     $dTur = 'J1';
                 }
-                $hist = agregarHistorial($hist, 'Dados: Rival IA ' . ($dIa === 1 ? 'activado' : 'desactivado'));
+                $hist = agregarHistorial($hist, 'Dados: ' . ($dIa === 1 ? 'Vs IA' : 'Partida Clásica'));
                 break;
 
             case 'dados_tirar':
@@ -1664,7 +1691,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     return ['ok' => false, 'error' => 'La ronda ya terminó. Pulsa "Siguiente ronda".', 'status' => 409];
                 }
 
-                $esIaAct = ($dIa === 1 || $modo === 'ia');
+                $esIaAct = ($dIa === 1);
                 if ($esIaAct) {
                     $nuevoAct = max($ahora, (int) ($sala['actualizado'] ?? 0) + 1);
                     $pdo->prepare('
@@ -1703,6 +1730,10 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                     ];
                 }
 
+                if ($dId2 === 'IA_BOT') {
+                    $dId2 = '';
+                    $dAp2 = '';
+                }
                 if ($dId1 === '' && $uid !== $dId2) {
                     $dId1 = $uid;
                     if ($apodoLimpio !== '') $dAp1 = $apodoLimpio;
@@ -1767,8 +1798,7 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $t1 = 0;
                 $t2 = 0;
                 $dRes = '';
-                $esIaAct = ($dIa === 1 || $modo === 'ia');
-                if ($esIaAct && ($dRonda % 2 === 0)) {
+                if ($dIa === 1 && ($dRonda % 2 === 0)) {
                     $d1a = random_int(1, 6);
                     $d1b = random_int(1, 6);
                     $t1 = $d1a + $d1b;
@@ -1786,9 +1816,9 @@ function procesarAccionSala(PDO $pdo, string $codigoSala, string $accion, array 
                 $dRonda = 1;
                 $dTur = 'J1';
                 $dId1 = '';
-                $dId2 = ($dIa === 1 || $modo === 'ia') ? 'IA_BOT' : '';
+                $dId2 = ($dIa === 1) ? 'IA_BOT' : '';
                 $dAp1 = '';
-                $dAp2 = ($dIa === 1 || $modo === 'ia') ? 'IA' : '';
+                $dAp2 = ($dIa === 1) ? 'IA' : '';
                 $hist = agregarHistorial($hist, 'Dados: puestos liberados');
                 break;
 
@@ -2680,7 +2710,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
       border: 1px solid rgba(168, 85, 247, 0.38);
       background: linear-gradient(160deg, rgba(46, 24, 76, 0.86), rgba(22, 36, 66, 0.96));
       color: var(--txt);
-      font-size: 1rem;
+      font-size: 1.05rem;
       font-weight: 800;
       cursor: pointer;
       transition: border-color 0.15s ease, transform 0.12s ease;
@@ -2690,9 +2720,16 @@ $top10Semanal = obtenerTop10Semana($pdo);
 
     .dados-arena { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
     @media (max-width: 600px) { .dados-arena { grid-template-columns: 1fr; } }
-    .dado-panel {
-      background: linear-gradient(160deg, rgba(12, 44, 38, 0.76), rgba(22, 36, 66, 0.96));
-      border: 1px solid rgba(34, 197, 94, 0.34);
+    .dado-panel.panel-j1 {
+      background: linear-gradient(160deg, rgba(14, 42, 74, 0.84), rgba(15, 26, 52, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+    }
+    .dado-panel.panel-j2 {
+      background: linear-gradient(160deg, rgba(76, 20, 42, 0.84), rgba(24, 18, 42, 0.96));
+      border: 1px solid rgba(251, 113, 133, 0.44);
       border-radius: 16px;
       padding: 14px;
       text-align: center;
@@ -2703,9 +2740,6 @@ $top10Semanal = obtenerTop10Semana($pdo);
       width: 60px;
       height: 60px;
       border-radius: 15px;
-      background: linear-gradient(145deg, #0c1d26, #071016);
-      border: 1px solid rgba(34, 197, 94, 0.56);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 16px rgba(0, 0, 0, 0.35);
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       grid-template-rows: repeat(3, 1fr);
@@ -2713,7 +2747,25 @@ $top10Semanal = obtenerTop10Semana($pdo);
       place-items: center;
       animation: popIn 0.22s ease;
     }
-    .pip { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 6px rgba(34, 197, 94, 0.5); }
+    .dado-cubo.dado-j1 {
+      background: linear-gradient(145deg, #0b2239, #061220);
+      border: 1.5px solid rgba(56, 189, 248, 0.72);
+      box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.2), 0 8px 16px rgba(2, 132, 199, 0.28);
+    }
+    .dado-cubo.dado-j1 .pip {
+      background: #38bdf8;
+      box-shadow: 0 0 7px rgba(56, 189, 248, 0.65);
+    }
+    .dado-cubo.dado-j2 {
+      background: linear-gradient(145deg, #380e22, #1a0610);
+      border: 1.5px solid rgba(251, 113, 133, 0.74);
+      box-shadow: inset 0 1px 0 rgba(254, 205, 211, 0.2), 0 8px 16px rgba(225, 29, 72, 0.28);
+    }
+    .dado-cubo.dado-j2 .pip {
+      background: #fb7185;
+      box-shadow: 0 0 7px rgba(251, 113, 133, 0.65);
+    }
+    .pip { width: 8px; height: 8px; border-radius: 50%; }
     .pip.off { opacity: 0; }
 
     .apuesta-placa {
@@ -2725,7 +2777,6 @@ $top10Semanal = obtenerTop10Semana($pdo);
       font-weight: 700;
     }
 
-    /* Ranking Semanal e Historial estilizados */
     .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
     .rank-item {
       background: linear-gradient(135deg, rgba(30, 48, 86, 0.94), rgba(13, 22, 42, 0.98));
@@ -2998,7 +3049,6 @@ $top10Semanal = obtenerTop10Semana($pdo);
     <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#f5d0fe" stroke-width="1.3" stroke-linecap="round" />
   </svg>
 
-  <!-- Animalitos adicionales -->
   <svg class="bicho-item bicho-capa-media animal-ave-1" viewBox="0 0 32 24" fill="none">
     <path d="M5 13C10 7 15 7 18 12C21 7 26 7 29 12" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round" />
     <circle cx="18" cy="13" r="2.2" fill="#f8fafc" />
@@ -3399,12 +3449,15 @@ $top10Semanal = obtenerTop10Semana($pdo);
             </div>
           </div>
           <div class="ppt-btns">
-            <button type="button" id="btnPptPiedra" class="btn-ppt" onclick="elegirPpt('piedra')">❖ Piedra</button>
-            <button type="button" id="btnPptPapel" class="btn-ppt" onclick="elegirPpt('papel')">◈ Papel</button>
-            <button type="button" id="btnPptTijera" class="btn-ppt" onclick="elegirPpt('tijera')">✦ Tijera</button>
+            <button type="button" id="btnPptPiedra" class="btn-ppt" onclick="elegirPpt('piedra')">🪨 Piedra</button>
+            <button type="button" id="btnPptPapel" class="btn-ppt" onclick="elegirPpt('papel')">📄 Papel</button>
+            <button type="button" id="btnPptTijera" class="btn-ppt" onclick="elegirPpt('tijera')">✂️ Tijera</button>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <button type="button" id="btnToggleIaPpt" class="btn btn-primary" onclick="enviarAccion('ppt_toggle_ia', {})">Rival IA: Off</button>
+            <select id="selectModoPpt" class="input" onchange="cambiarModoPpt(this.value)">
+              <option value="clasico">Partida Clásica (2P)</option>
+              <option value="ia">Vs IA</option>
+            </select>
             <div class="row">
               <button type="button" class="btn btn-violet" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda</button>
               <button type="button" class="btn btn-danger" onclick="enviarAccion('ppt_limpiar', {})">Liberar J1/J2</button>
@@ -3415,19 +3468,19 @@ $top10Semanal = obtenerTop10Semana($pdo);
         <!-- PANEL DADOS DUELO -->
         <div id="panelDados" style="<?= $juegoActivo === 'dados' ? '' : 'display:none;' ?>">
           <div class="dados-arena">
-            <div id="rolDados1" class="dado-panel">
+            <div id="rolDados1" class="dado-panel panel-j1">
               <strong id="apDados1">Jugador 1</strong>
               <div class="dados-par">
-                <div id="dado1A" class="dado-cubo"></div>
-                <div id="dado1B" class="dado-cubo"></div>
+                <div id="dado1A" class="dado-cubo dado-j1"></div>
+                <div id="dado1B" class="dado-cubo dado-j1"></div>
               </div>
               <div id="estDados1" class="muted">Ronda: — · Pts: 0</div>
             </div>
-            <div id="rolDados2" class="dado-panel">
+            <div id="rolDados2" class="dado-panel panel-j2">
               <strong id="apDados2">Jugador 2</strong>
               <div class="dados-par">
-                <div id="dado2A" class="dado-cubo"></div>
-                <div id="dado2B" class="dado-cubo"></div>
+                <div id="dado2A" class="dado-cubo dado-j2"></div>
+                <div id="dado2B" class="dado-cubo dado-j2"></div>
               </div>
               <div id="estDados2" class="muted">Ronda: — · Pts: 0</div>
             </div>
@@ -3435,8 +3488,11 @@ $top10Semanal = obtenerTop10Semana($pdo);
 
           <div class="row" style="justify-content:space-between;">
             <div class="row">
-              <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="enviarAccion('dados_tirar', {})">⚡ Tirar 2 dados</button>
-              <button type="button" id="btnToggleIaDados" class="btn btn-primary" onclick="enviarAccion('dados_toggle_ia', {})">Rival IA: Off</button>
+              <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="enviarAccion('dados_tirar', {})">🎲 Tirar 2 dados</button>
+              <select id="selectModoDados" class="input" onchange="cambiarModoDados(this.value)">
+                <option value="clasico">Partida Clásica (2P)</option>
+                <option value="ia">Vs IA</option>
+              </select>
             </div>
             <div class="row">
               <button type="button" class="btn btn-ok" onclick="enviarAccion('dados_siguiente_ronda', {})">Siguiente ronda</button>
@@ -3525,6 +3581,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
 
   let enviandoAccion = false;
   let consultando = false;
+  let timerTurnoIa = null;
+  let llaveTurnoIaProgramado = '';
 
   function leerStorage(clave) {
     try { return window.localStorage.getItem(clave) || ''; } catch (e) { return ''; }
@@ -3742,11 +3800,21 @@ $top10Semanal = obtenerTop10Semana($pdo);
   };
 
   window.cambiarModoTriqui = function cambiarModoTriqui(modo) {
+    llaveTurnoIaProgramado = '';
+    clearTimeout(timerTurnoIa);
     window.enviarAccion('cambiar_modo', { modo });
   };
 
   window.cambiarDificultadTriqui = function cambiarDificultadTriqui(dificultad) {
     window.enviarAccion('cambiar_dificultad', { dificultad });
+  };
+
+  window.cambiarModoPpt = function cambiarModoPpt(submodo) {
+    window.enviarAccion('ppt_set_modo', { submodo });
+  };
+
+  window.cambiarModoDados = function cambiarModoDados(submodo) {
+    window.enviarAccion('dados_set_modo', { submodo });
   };
 
   window.jugarTriqui = function jugarTriqui(celda) {
@@ -3796,6 +3864,26 @@ $top10Semanal = obtenerTop10Semana($pdo);
     const inp = document.getElementById('inputApuesta');
     window.enviarAccion('guardar_apuesta', { apuesta: inp ? inp.value.trim() : '' });
   };
+
+  function programarTurnoIaTriqui(data) {
+    const rondaCerrada = Boolean(data.ganador) || Number(data.empate || 0) === 1;
+    const turnoRol = data.turno === 'J2' ? 'J2' : 'J1';
+    const debeMoverIa = data.juego === 'triqui' && data.modo === 'ia' && !rondaCerrada && turnoRol === 'J2';
+    const llave = debeMoverIa ? `${data.actualizado}:${data.ronda_triqui}:${turnoRol}` : '';
+
+    if (!debeMoverIa) {
+      llaveTurnoIaProgramado = '';
+      clearTimeout(timerTurnoIa);
+      return;
+    }
+    if (llave === llaveTurnoIaProgramado) return;
+
+    llaveTurnoIaProgramado = llave;
+    clearTimeout(timerTurnoIa);
+    timerTurnoIa = setTimeout(() => {
+      window.enviarAccion('ia_mover_triqui', {});
+    }, 450);
+  }
 
   function renderizarTodo(data) {
     if (!SALA_COD || !data) return;
@@ -3888,7 +3976,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
       const turnoRol = data.turno === 'J2' ? 'J2' : 'J1';
       const fichaTurno = data.ficha_turno || (turnoRol === 'J1' ? fichaJ1 : fichaJ2);
       const ap1 = data.triqui_ap1 || 'Jugador 1';
-      const ap2 = data.triqui_ap2 || (modo === 'ia' ? 'IA' : 'Jugador 2');
+      const ap2 = modo === 'ia' ? 'IA' : (data.triqui_ap2 || 'Jugador 2');
 
       const apT1El = document.getElementById('apTriqui1');
       const apT2El = document.getElementById('apTriqui2');
@@ -3954,7 +4042,10 @@ $top10Semanal = obtenerTop10Semana($pdo);
           bannerEl.style.display = 'none';
         }
       }
+      programarTurnoIaTriqui(data);
     } else if (juego === 'ahorcado') {
+      llaveTurnoIaProgramado = '';
+      clearTimeout(timerTurnoIa);
       const errNum = Math.min(6, Math.max(0, Number(ah.errores || 0)));
       for (let p = 1; p <= 6; p++) {
         document.getElementById(`ahPart${p}`)?.classList.toggle('visible', p <= errNum);
@@ -4002,61 +4093,65 @@ $top10Semanal = obtenerTop10Semana($pdo);
       }
 
       if (avisoEl) {
-        if (ah.estado === 'jugando') {
-          avisoEl.textContent = ah.es_autor
-            ? 'Tú propusiste esta palabra; espera a que adivinen.'
-            : 'Selecciona una letra en pantalla o escribe en tu teclado (A-Z, Ñ).';
-        } else if (ah.estado === 'gano') {
-          avisoEl.textContent = `¡Adivinada! Palabra: ${ah.palabra || ''} · Ganó ${ah.ganador || 'Jugador'}.`;
+        if (ah.estado === 'gano') {
+          avisoEl.textContent = `¡Palabra adivinada! Ganó ${ah.ganador || 'el adivinador'}.`;
         } else if (ah.estado === 'perdio') {
-          avisoEl.textContent = `Se completaron los 6 errores. Palabra: ${ah.palabra || ''}.`;
+          avisoEl.textContent = `Sin intentos. La palabra era "${ah.palabra || ''}".`;
+        } else if (ah.estado === 'jugando') {
+          avisoEl.textContent = ah.es_autor
+            ? 'Tú propusiste la palabra: espera a que adivinen.'
+            : `Ronda ${Number(ah.ronda || 1)}: selecciona una letra para adivinar.`;
         } else {
-          avisoEl.textContent = 'Ahorcado listo para iniciar una ronda.';
+          avisoEl.textContent = 'Ahorcado listo: escribe una palabra, usa "Aleatoria" o "IA propone palabra".';
         }
       }
-      if (bannerEl) {
-        if (ah.estado === 'gano' || ah.estado === 'perdio') {
-          bannerEl.style.display = '';
-          bannerEl.textContent = avisoEl ? avisoEl.textContent : '';
-        } else {
-          bannerEl.style.display = 'none';
-        }
-      }
+      if (bannerEl) bannerEl.style.display = 'none';
     } else if (juego === 'ppt') {
-      const ap1 = ppt.ap1 || 'Jugador 1';
-      const ap2 = ppt.ia_activa ? 'IA' : (ppt.ap2 || 'Jugador 2');
-      document.getElementById('apPpt1').textContent = `${ap1} · Ronda ${Number(ppt.ronda || 1)}`;
-      document.getElementById('apPpt2').textContent = `${ap2} · Ronda ${Number(ppt.ronda || 1)}`;
+      llaveTurnoIaProgramado = '';
+      clearTimeout(timerTurnoIa);
+      const esIaPpt = Boolean(ppt.ia_activa);
+      const selMP = document.getElementById('selectModoPpt');
+      if (selMP) {
+        const valM = esIaPpt ? 'ia' : 'clasico';
+        if (selMP.value !== valM) selMP.value = valM;
+      }
+
+      const apP1 = document.getElementById('apPpt1');
+      const apP2 = document.getElementById('apPpt2');
+      const estP1 = document.getElementById('estPpt1');
+      const estP2 = document.getElementById('estPpt2');
+      if (apP1) apP1.textContent = ppt.ap1 || 'Jugador 1';
+      if (apP2) apP2.textContent = esIaPpt ? 'IA' : (ppt.ap2 || 'Jugador 2');
 
       const resuelto = Boolean(ppt.resultado);
-      const est1 = document.getElementById('estPpt1');
-      const est2 = document.getElementById('estPpt2');
-      if (est1) est1.textContent = resuelto && ppt.j1_jugada ? `Jugó: ${ppt.j1_jugada}` : (ppt.j1_eligio ? 'Jugada lista' : 'Esperando...');
-      if (est2) est2.textContent = resuelto && ppt.j2_jugada ? `Jugó: ${ppt.j2_jugada}` : (ppt.j2_eligio ? 'Jugada lista' : 'Esperando...');
-
-      const btnIaPpt = document.getElementById('btnToggleIaPpt');
-      if (btnIaPpt) btnIaPpt.textContent = `Rival IA: ${ppt.ia_activa ? 'On' : 'Off'}`;
-
-      let yaEligioYo = resuelto;
-      if (!yaEligioYo) {
-        if (ppt.ia_activa) {
-          yaEligioYo = Boolean(ppt.j1_eligio);
-        } else if (ppt.mi_rol === 'J1') {
-          yaEligioYo = Boolean(ppt.j1_eligio);
-        } else if (ppt.mi_rol === 'J2') {
-          yaEligioYo = Boolean(ppt.j2_eligio);
+      if (estP1) {
+        estP1.textContent = resuelto && ppt.j1_jugada
+          ? `Jugó: ${ppt.j1_jugada.toUpperCase()}`
+          : (ppt.j1_eligio ? 'Jugada lista' : 'Esperando elección...');
+      }
+      if (estP2) {
+        if (esIaPpt) {
+          estP2.textContent = resuelto && ppt.j2_jugada
+            ? `IA jugó: ${ppt.j2_jugada.toUpperCase()}`
+            : (ppt.j2_eligio ? 'IA lista para revelar' : 'IA lista para responder');
+        } else {
+          estP2.textContent = resuelto && ppt.j2_jugada
+            ? `Jugó: ${ppt.j2_jugada.toUpperCase()}`
+            : (ppt.j2_eligio ? 'Jugada lista' : 'Esperando elección...');
         }
       }
-      ['btnPptPiedra', 'btnPptPapel', 'btnPptTijera'].forEach((id) => {
-        const b = document.getElementById(id);
-        if (b) b.disabled = yaEligioYo;
+
+      const yaElegiYo = (ppt.mi_rol === 'J1' && ppt.j1_eligio) || (ppt.mi_rol === 'J2' && ppt.j2_eligio);
+      document.querySelectorAll('#panelPpt .btn-ppt').forEach((btn) => {
+        btn.disabled = resuelto || yaElegiYo;
       });
 
       if (avisoEl) {
-        avisoEl.textContent = ppt.resultado || `Ronda ${Number(ppt.ronda || 1)} · Elige Piedra, Papel o Tijera.`;
+        const modoTxt = esIaPpt ? 'Vs IA' : 'Partida Clásica';
+        avisoEl.textContent = `PPT · Ronda ${Number(ppt.ronda || 1)} (${modoTxt}).`;
       }
       if (bannerEl) {
-        if (ppt.resultado) {
+        if (resuelto) {
           bannerEl.style.display = '';
           bannerEl.textContent = ppt.resultado;
         } else {
@@ -4064,49 +4159,48 @@ $top10Semanal = obtenerTop10Semana($pdo);
         }
       }
     } else if (juego === 'dados') {
-      const ap1 = dd.ap1 || 'Jugador 1';
-      const ap2 = dd.ia_activa ? 'IA' : (dd.ap2 || 'Jugador 2');
-      document.getElementById('apDados1').textContent = ap1;
-      document.getElementById('apDados2').textContent = ap2;
+      llaveTurnoIaProgramado = '';
+      clearTimeout(timerTurnoIa);
+      const esIaDd = Boolean(dd.ia_activa);
+      const selMD = document.getElementById('selectModoDados');
+      if (selMD) {
+        const valD = esIaDd ? 'ia' : 'clasico';
+        if (selMD.value !== valD) selMD.value = valD;
+      }
+
+      const apD1 = document.getElementById('apDados1');
+      const apD2 = document.getElementById('apDados2');
+      const estD1 = document.getElementById('estDados1');
+      const estD2 = document.getElementById('estDados2');
+      if (apD1) apD1.textContent = dd.ap1 || 'Jugador 1';
+      if (apD2) apD2.textContent = esIaDd ? 'IA' : (dd.ap2 || 'Jugador 2');
 
       renderizarCuboDado('dado1A', dd.d1_a || 1);
       renderizarCuboDado('dado1B', dd.d1_b || 1);
       renderizarCuboDado('dado2A', dd.d2_a || 1);
       renderizarCuboDado('dado2B', dd.d2_b || 1);
 
-      const t1 = Number(dd.tirada1 || 0);
-      const t2 = Number(dd.tirada2 || 0);
-      document.getElementById('estDados1').textContent = `Suma: ${t1 > 0 ? t1 : '—'} · Pts: ${Number(dd.p1 || 0)}`;
-      document.getElementById('estDados2').textContent = `Suma: ${t2 > 0 ? t2 : '—'} · Pts: ${Number(dd.p2 || 0)}`;
+      const t1Val = Number(dd.tirada1 || 0);
+      const t2Val = Number(dd.tirada2 || 0);
+      if (estD1) estD1.textContent = `Tirada: ${t1Val > 0 ? t1Val : '—'} · Pts: ${Number(dd.p1 || 0)}`;
+      if (estD2) estD2.textContent = `Tirada: ${t2Val > 0 ? t2Val : '—'} · Pts: ${Number(dd.p2 || 0)}`;
 
       const resueltoD = Boolean(dd.resultado);
-      const turnoD = dd.turno === 'J2' ? 'J2' : 'J1';
-      document.getElementById('rolDados1')?.classList.toggle('turno-ahora', !resueltoD && turnoD === 'J1');
-      document.getElementById('rolDados2')?.classList.toggle('turno-ahora', !resueltoD && turnoD === 'J2');
-
-      const btnIaD = document.getElementById('btnToggleIaDados');
-      if (btnIaD) btnIaD.textContent = `Rival IA: ${dd.ia_activa ? 'On' : 'Off'}`;
+      document.getElementById('rolDados1')?.classList.toggle('turno-ahora', !resueltoD && dd.turno === 'J1');
+      document.getElementById('rolDados2')?.classList.toggle('turno-ahora', !resueltoD && dd.turno === 'J2');
 
       const btnTirar = document.getElementById('btnTirarDados');
       if (btnTirar) {
-        let puedeTirar = !resueltoD;
-        if (puedeTirar && !dd.ia_activa) {
-          if (turnoD === 'J1' && dd.mi_rol === 'J2' && t1 === 0) puedeTirar = false;
-          if (turnoD === 'J2' && dd.mi_rol === 'J1' && t2 === 0) puedeTirar = false;
-        }
-        btnTirar.disabled = !puedeTirar;
+        btnTirar.disabled = resueltoD;
       }
 
       if (avisoEl) {
-        if (dd.resultado) {
-          avisoEl.textContent = dd.resultado;
-        } else {
-          const quienD = dd.ia_activa ? ap1 : (turnoD === 'J1' ? ap1 : ap2);
-          avisoEl.textContent = `Ronda ${Number(dd.ronda || 1)} · Turno para tirar: ${quienD}.`;
-        }
+        const modoTxt = esIaDd ? 'Vs IA' : 'Partida Clásica';
+        const turTxt = dd.turno === 'J2' ? (esIaDd ? 'IA' : (dd.ap2 || 'Jugador 2')) : (dd.ap1 || 'Jugador 1');
+        avisoEl.textContent = `Dados · Ronda ${Number(dd.ronda || 1)} (${modoTxt}) · Turno: ${turTxt}.`;
       }
       if (bannerEl) {
-        if (dd.resultado) {
+        if (resueltoD) {
           bannerEl.style.display = '';
           bannerEl.textContent = dd.resultado;
         } else {
@@ -4115,40 +4209,31 @@ $top10Semanal = obtenerTop10Semana($pdo);
       }
     }
 
-    const rachaEl = document.getElementById('rachaBox');
-    const racha = data.racha || {};
-    if (rachaEl) {
-      if (Number(racha.num || 0) >= 2 && racha.quien) {
-        rachaEl.innerHTML = `<span class="badge-juego">⚡ Racha ${Number(racha.num)}x · ${escapeHtml(racha.quien)}</span>`;
-      } else {
-        rachaEl.innerHTML = '';
-      }
+    const inpAp = document.getElementById('inputApuesta');
+    if (inpAp && document.activeElement !== inpAp) {
+      inpAp.value = data.apuesta || '';
+    }
+    const apDisp = document.getElementById('apuestaDisplay');
+    if (apDisp) {
+      apDisp.innerHTML = data.apuesta
+        ? `<div class="apuesta-placa">❖ Reto activo: ${escapeHtml(data.apuesta)}</div>`
+        : '<div class="muted">Sin reto o apuesta anotada en esta sala.</div>';
     }
 
-    const apuestaDisp = document.getElementById('apuestaDisplay');
-    const inpApuesta = document.getElementById('inputApuesta');
-    if (inpApuesta && document.activeElement !== inpApuesta) {
-      inpApuesta.value = data.apuesta || '';
-    }
-    if (apuestaDisp) {
-      if (data.apuesta) {
-        apuestaDisp.innerHTML = `<div class="apuesta-placa">◈ Reto / Apuesta activa: ${escapeHtml(data.apuesta)}</div>`;
+    const rachaBox = document.getElementById('rachaBox');
+    const racha = data.racha || {};
+    if (rachaBox) {
+      if (Number(racha.num || 0) >= 2 && racha.quien) {
+        rachaBox.innerHTML = `<span class="badge-juego">⚡ Racha ${Number(racha.num)} · ${escapeHtml(racha.quien)}</span>`;
       } else {
-        apuestaDisp.innerHTML = '<span class="muted">Sin reto o apuesta registrada aún.</span>';
+        rachaBox.innerHTML = '';
       }
     }
 
     const reglasBox = document.getElementById('reglasBox');
     if (reglasBox) {
-      if (juego === 'triqui') {
-        reglasBox.innerHTML = `<strong>Reglas (${escapeHtml(NOMBRES_MODO[modo] || modo)}):</strong> <span class="muted">${escapeHtml(REGLAS_MODO[modo] || '')}</span>`;
-      } else if (juego === 'ahorcado') {
-        reglasBox.innerHTML = `<strong>Reglas de Ahorcado:</strong> <span class="muted">Adivina letra por letra antes de llegar a 6 errores (+${PTS_AH} pts).</span>`;
-      } else if (juego === 'ppt') {
-        reglasBox.innerHTML = `<strong>Reglas de Piedra, Papel o Tijera:</strong> <span class="muted">Piedra vence a Tijera, Tijera a Papel y Papel a Piedra (+${PTS_PPT} pts).</span>`;
-      } else {
-        reglasBox.innerHTML = `<strong>Reglas de Dados Duelo:</strong> <span class="muted">Suma dos dados por tirada; la suma más alta gana la ronda (+${PTS_DADOS} pts).</span>`;
-      }
+      const reglaBase = REGLAS_MODO[modo] || REGLAS_MODO.decision;
+      reglasBox.innerHTML = `<div style="font-weight:800;margin-bottom:4px;">❖ Reglas y puntuación</div><div class="muted">${escapeHtml(reglaBase)} Puntos: Triqui ${PTS_TRIQUI} · Ahorcado ${PTS_AH} · PPT ${PTS_PPT} · Dados ${PTS_DADOS}.</div>`;
     }
 
     const histBox = document.getElementById('historialBox');
@@ -4157,29 +4242,25 @@ $top10Semanal = obtenerTop10Semana($pdo);
       if (!histArr.length) {
         histBox.innerHTML = '<li class="hist-item"><span class="muted">Sin movimientos registrados aún.</span></li>';
       } else {
-        histBox.innerHTML = [...histArr].reverse().map((item) => (
-          `<li class="hist-item"><span class="hist-texto"><span class="hist-viñeta">▸</span> ${escapeHtml(item)}</span><span class="badge-juego">${escapeHtml(etiquetaJuegoHistorial(item))}</span></li>`
-        )).join('');
+        histBox.innerHTML = [...histArr].reverse().map((txt) => {
+          const badge = etiquetaJuegoHistorial(txt);
+          return `<li class="hist-item"><span class="hist-texto"><span class="hist-viñeta">▸</span> ${escapeHtml(txt)}</span><span class="badge-juego">${escapeHtml(badge)}</span></li>`;
+        }).join('');
       }
     }
   }
 
-  async function consultarSala() {
+  async function consultarEstado(forzar = false) {
     if (!SALA_COD || consultando || enviandoAccion) return;
     consultando = true;
     try {
-      const res = await fetch(`${window.location.pathname}?sala=${encodeURIComponent(SALA_COD)}&ajax=1&uid=${encodeURIComponent(miUid)}&_=${Date.now()}`, {
-        cache: 'no-store',
-      });
-      if (!res.ok) {
-        setEstadoSync('Reconectando...', true);
-        return;
-      }
+      const url = `${window.location.pathname}?sala=${encodeURIComponent(SALA_COD)}&ajax=1&uid=${encodeURIComponent(miUid)}&_=${Date.now()}`;
+      const res = await fetch(url, { cache: 'no-store' });
       const data = await res.json();
       setEstadoSync('En línea');
-      if (data && data.ok && data.estado) {
+      if (res.ok && data && data.ok && data.estado) {
         const actNuevo = Number(data.estado.actualizado || 0);
-        if (actNuevo !== ultimoEstado || (data.estado.modo === 'infinito' && !data.estado.ganador && !data.estado.empate)) {
+        if (forzar || actNuevo !== ultimoEstado || (data.estado.modo === 'infinito' && !data.estado.ganador && !data.estado.empate)) {
           estadoActual = data.estado;
           ultimoEstado = actNuevo;
           renderizarTodo(estadoActual);
@@ -4195,39 +4276,14 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
   }
 
-  document.addEventListener('keydown', (ev) => {
-    if (!SALA_COD || !estadoActual || estadoActual.juego !== 'ahorcado') return;
-    const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const k = ev.key.toUpperCase();
-    if (/^[A-ZÑ]$/.test(k)) {
-      const ah = estadoActual.ahorcado || {};
-      const usadas = Array.isArray(ah.letras) ? ah.letras : [];
-      if (ah.estado === 'jugando' && !ah.es_autor && !usadas.includes(k)) {
-        ev.preventDefault();
-        window.enviarAccion('ahorcado_letra', { letra: k });
-      }
-    }
-  });
-
   if (SALA_COD && estadoActual) {
     renderizarTodo(estadoActual);
-    setInterval(consultarSala, 1100);
     setInterval(() => {
-      if (estadoActual && estadoActual.juego === 'triqui' && estadoActual.modo === 'infinito' && !estadoActual.ganador && !estadoActual.empate) {
-        const fichaT = estadoActual.ficha_turno || 'X';
-        if (fichaT === 'X') {
-          estadoActual.reloj_x = Math.max(0, Number(estadoActual.reloj_x ?? 120) - 1);
-        } else {
-          estadoActual.reloj_o = Math.max(0, Number(estadoActual.reloj_o ?? 120) - 1);
-        }
-        const rxEl = document.getElementById('relojTextoX');
-        const roEl = document.getElementById('relojTextoO');
-        if (rxEl) rxEl.textContent = formatearReloj(estadoActual.reloj_x);
-        if (roEl) roEl.textContent = formatearReloj(estadoActual.reloj_o);
-      }
-    }, 1000);
+      if (!document.hidden) consultarEstado(false);
+    }, 1500);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) consultarEstado(true);
+    });
   }
 })();
 </script>
