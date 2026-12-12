@@ -55,6 +55,7 @@ function obtenerTemaDiarioInicio(int $ts): array {
     $franja = ($hora >= 5 && $hora < 12) ? 'Mañana' : (($hora >= 12 && $hora < 19) ? 'Tarde' : 'Noche');
     $base = TEMAS_DIARIOS_INICIO[$diaAnio % count(TEMAS_DIARIOS_INICIO)];
     $base['franja'] = $franja;
+    $base['dia_index'] = $diaAnio;
     return $base;
 }
 
@@ -97,7 +98,7 @@ function abrirBaseDatos(): PDO {
         $dataDir = sys_get_temp_dir();
     }
 
-    $dbPath = rtrim($dataDir, '/\\') . '/arena_multijugador_v6.sqlite';
+    $dbPath = rtrim($dataDir, '/\\') . '/arena_multijugador_v8.sqlite';
     $pdo = new PDO('sqlite:' . $dbPath, null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -150,6 +151,7 @@ function abrirBaseDatos(): PDO {
             ahorcado_estado TEXT NOT NULL DEFAULT "esperando",
             ahorcado_ganadas INTEGER NOT NULL DEFAULT 0,
             ahorcado_perdidas INTEGER NOT NULL DEFAULT 0,
+            ahorcado_ronda INTEGER NOT NULL DEFAULT 0,
             ppt_j1 TEXT NOT NULL DEFAULT "",
             ppt_j2 TEXT NOT NULL DEFAULT "",
             ppt_id1 TEXT NOT NULL DEFAULT "",
@@ -160,6 +162,8 @@ function abrirBaseDatos(): PDO {
             ppt_p2 INTEGER NOT NULL DEFAULT 0,
             ppt_empates INTEGER NOT NULL DEFAULT 0,
             ppt_resultado TEXT NOT NULL DEFAULT "",
+            ppt_ronda INTEGER NOT NULL DEFAULT 1,
+            ppt_ia INTEGER NOT NULL DEFAULT 0,
             dados_d1_a INTEGER NOT NULL DEFAULT 1,
             dados_d1_b INTEGER NOT NULL DEFAULT 1,
             dados_d2_a INTEGER NOT NULL DEFAULT 1,
@@ -175,6 +179,8 @@ function abrirBaseDatos(): PDO {
             dados_p2 INTEGER NOT NULL DEFAULT 0,
             dados_empates INTEGER NOT NULL DEFAULT 0,
             dados_resultado TEXT NOT NULL DEFAULT "",
+            dados_ronda INTEGER NOT NULL DEFAULT 1,
+            dados_ia INTEGER NOT NULL DEFAULT 0,
             actualizado INTEGER NOT NULL
         )
     ');
@@ -569,15 +575,75 @@ function palabraAleatoriaAhorcado(): array {
         ['CASTILLO', 'Fortaleza medieval con murallas'],
         ['VOLCAN', 'Montaña con chimenea hacia el magma'],
         ['COMETA', 'Cuerpo helado con cola brillante al acercarse al Sol'],
+        ['HORIZONTE', 'Línea donde parece unirse el cielo con la tierra'],
+        ['LABERINTO', 'Camino con bifurcaciones y acertijos'],
     ];
     return $banco[array_rand($banco)];
+}
+
+function elegirLetraIAhorcado(string $palabra, array $usadas, string $dificultad): string {
+    $alfabeto = preg_split('//u', 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ', -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $disponibles = array_values(array_diff($alfabeto, $usadas));
+    if (empty($disponibles)) return '';
+    if ($dificultad === 'normal') {
+        return $disponibles[array_rand($disponibles)];
+    }
+    $frecuentes = ['E', 'A', 'O', 'S', 'R', 'N', 'I', 'L', 'D', 'T', 'U', 'C', 'M', 'P'];
+    foreach ($frecuentes as $let) {
+        if (in_array($let, $disponibles, true) && mb_strpos($palabra, $let, 0, 'UTF-8') !== false) {
+            return $let;
+        }
+    }
+    foreach ($frecuentes as $let) {
+        if (in_array($let, $disponibles, true)) {
+            return $let;
+        }
+    }
+    return $disponibles[array_rand($disponibles)];
+}
+
+function elegirJugadaPptIA(string $dificultad): string {
+    $opciones = ['piedra', 'papel', 'tijera'];
+    return $opciones[array_rand($opciones)];
 }
 
 function crearSala(PDO $pdo, string $juego = 'triqui', string $modo = 'decision', int $privada = 1): string {
     $juego = in_array($juego, JUEGOS_VALIDOS, true) ? $juego : 'triqui';
     $modo = in_array($modo, MODOS_VALIDOS, true) ? $modo : 'decision';
+    $esIa = ($modo === 'ia') ? 1 : 0;
     $codigo = strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
     $ahora = time();
+
+    $ahPalabra = '';
+    $ahPista = '';
+    $ahAutor = '';
+    $ahAutorId = '';
+    $ahEstado = 'esperando';
+    $ahRonda = 0;
+
+    $dadosTurno = 'J1';
+    $dadosD1A = 1;
+    $dadosD1B = 1;
+    $dadosTirada1 = 0;
+    $dadosId1 = '';
+    $dadosAp1 = '';
+
+    if ($juego === 'ahorcado' && $esIa === 1) {
+        [$ahPalabra, $ahPista] = palabraAleatoriaAhorcado();
+        $ahAutor = 'IA';
+        $ahAutorId = 'IA_BOT';
+        $ahEstado = 'jugando';
+        $ahRonda = 1;
+    }
+
+    if ($juego === 'dados' && $esIa === 1) {
+        $dadosD1A = random_int(1, 6);
+        $dadosD1B = random_int(1, 6);
+        $dadosTirada1 = $dadosD1A + $dadosD1B;
+        $dadosTurno = 'J2';
+        $dadosId1 = 'IA_BOT';
+        $dadosAp1 = 'IA';
+    }
 
     $stmt = $pdo->prepare('
         INSERT INTO salas (
@@ -587,10 +653,10 @@ function crearSala(PDO $pdo, string $juego = 'triqui', string $modo = 'decision'
             turno, ronda_triqui, triqui_inicia, triqui_ficha_j1, jugador_x_id, jugador_o_id, triqui_apodo1, triqui_apodo2,
             ganador, linea, empate, mensaje_final,
             ahorcado_palabra, ahorcado_pista, ahorcado_autor, ahorcado_autor_id, ahorcado_ganador, ahorcado_perdedor,
-            ahorcado_letras, ahorcado_errores, ahorcado_estado, ahorcado_ganadas, ahorcado_perdidas,
-            ppt_j1, ppt_j2, ppt_id1, ppt_id2, ppt_apodo1, ppt_apodo2, ppt_p1, ppt_p2, ppt_empates, ppt_resultado,
+            ahorcado_letras, ahorcado_errores, ahorcado_estado, ahorcado_ganadas, ahorcado_perdidas, ahorcado_ronda,
+            ppt_j1, ppt_j2, ppt_id1, ppt_id2, ppt_apodo1, ppt_apodo2, ppt_p1, ppt_p2, ppt_empates, ppt_resultado, ppt_ronda, ppt_ia,
             dados_d1_a, dados_d1_b, dados_d2_a, dados_d2_b, dados_tirada1, dados_tirada2, dados_turno,
-            dados_id1, dados_id2, dados_apodo1, dados_apodo2, dados_p1, dados_p2, dados_empates, dados_resultado,
+            dados_id1, dados_id2, dados_apodo1, dados_apodo2, dados_p1, dados_p2, dados_empates, dados_resultado, dados_ronda, dados_ia,
             actualizado
         )
         VALUES (
@@ -599,10 +665,10 @@ function crearSala(PDO $pdo, string $juego = 'triqui', string $modo = 'decision'
             :rx, :ro, :ut,
             "J1", 1, "J1", "X", "", "", "", "",
             NULL, "[]", 0, NULL,
-            "", "", "", "", "", "", "[]", 0, "esperando", 0, 0,
-            "", "", "", "", "", "", 0, 0, 0, "",
-            1, 1, 1, 1, 0, 0, "J1",
-            "", "", "", "", 0, 0, 0, "",
+            :ah_pal, :ah_pis, :ah_aut, :ah_aid, "", "", "[]", 0, :ah_est, 0, 0, :ah_ron,
+            "", "", "", "", "", "", 0, 0, 0, "", 1, :ppt_ia,
+            :d1a, :d1b, 1, 1, :t1, 0, :dtur,
+            :did1, "", :dap1, "", 0, 0, 0, "", 1, :dia,
             :act
         )
     ');
@@ -617,6 +683,20 @@ function crearSala(PDO $pdo, string $juego = 'triqui', string $modo = 'decision'
         'rx' => RELOJ_INFINITO_SEG,
         'ro' => RELOJ_INFINITO_SEG,
         'ut' => $ahora,
+        'ah_pal' => $ahPalabra,
+        'ah_pis' => $ahPista,
+        'ah_aut' => $ahAutor,
+        'ah_aid' => $ahAutorId,
+        'ah_est' => $ahEstado,
+        'ah_ron' => $ahRonda,
+        'ppt_ia' => ($juego === 'ppt' && $esIa === 1) ? 1 : 0,
+        'd1a' => $dadosD1A,
+        'd1b' => $dadosD1B,
+        't1' => $dadosTirada1,
+        'dtur' => $dadosTurno,
+        'did1' => $dadosId1,
+        'dap1' => $dadosAp1,
+        'dia' => ($juego === 'dados' && $esIa === 1) ? 1 : 0,
         'act' => $ahora,
     ]);
     return $codigo;
@@ -669,7 +749,8 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
     if (!is_array($ahLetras)) $ahLetras = [];
     $ahEstado = (string) ($sala['ahorcado_estado'] ?? 'esperando');
     $ahAutorId = (string) ($sala['ahorcado_autor_id'] ?? '');
-    $esAutorAh = ($uidActual !== '' && $ahAutorId !== '' && $uidActual === $ahAutorId);
+    $esAutorAh = ($uidActual !== '' && $ahAutorId !== '' && $ahAutorId !== 'IA_BOT' && $uidActual === $ahAutorId);
+    $ahRonda = (int) ($sala['ahorcado_ronda'] ?? 0);
 
     $ahDisplay = [];
     if ($ahPalabra !== '') {
@@ -682,10 +763,12 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
         }
     }
 
+    $pptIaActiva = ((int) ($sala['ppt_ia'] ?? 0) === 1) || ($modoActivo === 'ia' && $juegoActivo === 'ppt');
     $pptId1 = (string) ($sala['ppt_id1'] ?? '');
     $pptId2 = (string) ($sala['ppt_id2'] ?? '');
     $miRolPpt = ($uidActual !== '' && $uidActual === $pptId1) ? 'J1' : (($uidActual !== '' && $uidActual === $pptId2) ? 'J2' : '');
 
+    $dadosIaActiva = ((int) ($sala['dados_ia'] ?? 0) === 1) || ($modoActivo === 'ia' && $juegoActivo === 'dados');
     $dadosId1 = (string) ($sala['dados_id1'] ?? '');
     $dadosId2 = (string) ($sala['dados_id2'] ?? '');
     $miRolDados = ($uidActual !== '' && $uidActual === $dadosId1) ? 'J1' : (($uidActual !== '' && $uidActual === $dadosId2) ? 'J2' : '');
@@ -716,8 +799,6 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
         'linea' => $linea,
         'empate' => (int) ($sala['empate'] ?? 0),
         'mensaje_final' => $sala['mensaje_final'],
-        'casillas' => $casillas,
-        'marcas' => $marcas,
         'apuesta' => (string) ($sala['apuesta'] ?? ''),
         'historial' => array_values(array_reverse($historial)),
         'racha' => ($rachaJuego === $juegoActivo && $rachaQuien !== '' && $rachaNum > 0)
@@ -736,16 +817,19 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
             'estado' => $ahEstado,
             'ganadas' => (int) ($sala['ahorcado_ganadas'] ?? 0),
             'perdidas' => (int) ($sala['ahorcado_perdidas'] ?? 0),
+            'ronda' => $ahRonda,
         ],
         'ppt' => [
+            'ia_activa' => $pptIaActiva,
+            'ronda' => max(1, (int) ($sala['ppt_ronda'] ?? 1)),
             'j1_eligio' => (string) ($sala['ppt_j1'] ?? '') !== '',
             'j2_eligio' => (string) ($sala['ppt_j2'] ?? '') !== '',
             'j1_jugada' => (string) ($sala['ppt_resultado'] ?? '') !== '' ? (string) ($sala['ppt_j1'] ?? '') : '',
             'j2_jugada' => (string) ($sala['ppt_resultado'] ?? '') !== '' ? (string) ($sala['ppt_j2'] ?? '') : '',
             'ap1' => (string) ($sala['ppt_apodo1'] ?? '') ?: 'Jugador 1',
-            'ap2' => (string) ($sala['ppt_apodo2'] ?? '') ?: 'Jugador 2',
+            'ap2' => $pptIaActiva ? 'IA' : ((string) ($sala['ppt_apodo2'] ?? '') ?: 'Jugador 2'),
             'ocupado1' => $pptId1 !== '',
-            'ocupado2' => $pptId2 !== '',
+            'ocupado2' => $pptId2 !== '' || $pptIaActiva,
             'mi_rol' => $miRolPpt,
             'p1' => (int) ($sala['ppt_p1'] ?? 0),
             'p2' => (int) ($sala['ppt_p2'] ?? 0),
@@ -753,6 +837,8 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
             'resultado' => (string) ($sala['ppt_resultado'] ?? ''),
         ],
         'dados' => [
+            'ia_activa' => $dadosIaActiva,
+            'ronda' => max(1, (int) ($sala['dados_ronda'] ?? 1)),
             'd1_a' => (int) ($sala['dados_d1_a'] ?? 1),
             'd1_b' => (int) ($sala['dados_d1_b'] ?? 1),
             'd2_a' => (int) ($sala['dados_d2_a'] ?? 1),
@@ -761,7 +847,7 @@ function construirEstadoSala(array $sala, int $ahora, string $uidActual = ''): a
             'tirada2' => (int) ($sala['dados_tirada2'] ?? 0),
             'turno' => (string) ($sala['dados_turno'] ?? 'J1'),
             'ap1' => (string) ($sala['dados_apodo1'] ?? '') ?: 'Jugador 1',
-            'ap2' => (string) ($sala['dados_apodo2'] ?? '') ?: 'Jugador 2',
+            'ap2' => $dadosIaActiva ? 'IA' : ((string) ($sala['dados_apodo2'] ?? '') ?: 'Jugador 2'),
             'mi_rol' => $miRolDados,
             'p1' => (int) ($sala['dados_p1'] ?? 0),
             'p2' => (int) ($sala['dados_p2'] ?? 0),
@@ -822,6 +908,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $sala = sincronizarRelojesInfinito($pdo, $sala, $ahora);
             $juegoAct = in_array($sala['juego'] ?? 'triqui', JUEGOS_VALIDOS, true) ? (string) $sala['juego'] : 'triqui';
             $modoAct = in_array($sala['modo'] ?? 'decision', MODOS_VALIDOS, true) ? (string) $sala['modo'] : 'decision';
+            $difSala = in_array((string) ($sala['dificultad'] ?? 'dificil'), DIFICULTADES_VALIDAS, true)
+                ? (string) $sala['dificultad'] : 'dificil';
             $hist = json_decode($sala['historial'] ?? '[]', true);
             if (!is_array($hist)) $hist = [];
             $rachaJ = (string) ($sala['racha_juego'] ?? '');
@@ -850,8 +938,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($accion === 'cambiar_juego') {
                 $nuevoJuego = (string) ($_POST['juego'] ?? 'triqui');
                 if (!in_array($nuevoJuego, JUEGOS_VALIDOS, true)) throw new RuntimeException('Juego no válido.');
-                $pdo->prepare('UPDATE salas SET juego = :j, actualizado = :act WHERE codigo = :c')
-                    ->execute(['j' => $nuevoJuego, 'act' => max($ahora, (int) $sala['actualizado'] + 1), 'c' => $codigoSalaPost]);
+                $esIa = ($modoAct === 'ia') ? 1 : 0;
+
+                $ahPal = (string) ($sala['ahorcado_palabra'] ?? '');
+                $ahPis = (string) ($sala['ahorcado_pista'] ?? '');
+                $ahAut = (string) ($sala['ahorcado_autor'] ?? '');
+                $ahAid = (string) ($sala['ahorcado_autor_id'] ?? '');
+                $ahEst = (string) ($sala['ahorcado_estado'] ?? 'esperando');
+                $ahRon = (int) ($sala['ahorcado_ronda'] ?? 0);
+
+                if ($nuevoJuego === 'ahorcado' && $esIa === 1 && $ahPal === '') {
+                    [$ahPal, $ahPis] = palabraAleatoriaAhorcado();
+                    $ahAut = 'IA';
+                    $ahAid = 'IA_BOT';
+                    $ahEst = 'jugando';
+                    $ahRon = 1;
+                }
+
+                $d1A = (int) ($sala['dados_d1_a'] ?? 1);
+                $d1B = (int) ($sala['dados_d1_b'] ?? 1);
+                $t1 = (int) ($sala['dados_tirada1'] ?? 0);
+                $dTur = (string) ($sala['dados_turno'] ?? 'J1');
+                $dId1 = (string) ($sala['dados_id1'] ?? '');
+                $dAp1 = (string) ($sala['dados_apodo1'] ?? '');
+                $dRon = max(1, (int) ($sala['dados_ronda'] ?? 1));
+
+                if ($nuevoJuego === 'dados' && $esIa === 1 && $t1 === 0 && (int) ($sala['dados_tirada2'] ?? 0) === 0 && ($dRon % 2 === 1)) {
+                    $d1A = random_int(1, 6);
+                    $d1B = random_int(1, 6);
+                    $t1 = $d1A + $d1B;
+                    $dTur = 'J2';
+                    $dId1 = 'IA_BOT';
+                    $dAp1 = 'IA';
+                }
+
+                $pdo->prepare('
+                    UPDATE salas
+                    SET juego = :j,
+                        ahorcado_palabra = :ah_pal, ahorcado_pista = :ah_pis, ahorcado_autor = :ah_aut,
+                        ahorcado_autor_id = :ah_aid, ahorcado_estado = :ah_est, ahorcado_ronda = :ah_ron,
+                        ppt_ia = CASE WHEN :j = "ppt" AND :es_ia = 1 THEN 1 ELSE ppt_ia END,
+                        dados_ia = CASE WHEN :j = "dados" AND :es_ia = 1 THEN 1 ELSE dados_ia END,
+                        dados_d1_a = :d1a, dados_d1_b = :d1b, dados_tirada1 = :t1, dados_turno = :dtur,
+                        dados_id1 = :did1, dados_apodo1 = :dap1,
+                        actualizado = :act
+                    WHERE codigo = :c
+                ')->execute([
+                    'j' => $nuevoJuego,
+                    'ah_pal' => $ahPal,
+                    'ah_pis' => $ahPis,
+                    'ah_aut' => $ahAut,
+                    'ah_aid' => $ahAid,
+                    'ah_est' => $ahEst,
+                    'ah_ron' => $ahRon,
+                    'es_ia' => $esIa,
+                    'd1a' => $d1A,
+                    'd1b' => $d1B,
+                    't1' => $t1,
+                    'dtur' => $dTur,
+                    'did1' => $dId1,
+                    'dap1' => $dAp1,
+                    'act' => max($ahora, (int) $sala['actualizado'] + 1),
+                    'c' => $codigoSalaPost,
+                ]);
                 $pdo->commit();
             } elseif ($accion === 'guardar_apuesta') {
                 $apuestaTexto = mb_substr(trim((string) ($_POST['apuesta'] ?? '')), 0, 120);
@@ -861,7 +1010,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($accion === 'cambiar_modo') {
                 $nuevoModo = (string) ($_POST['modo'] ?? 'decision');
                 if (!in_array($nuevoModo, MODOS_VALIDOS, true)) throw new RuntimeException('Modo no válido.');
-                $difSala = (string) ($sala['dificultad'] ?? 'dificil');
+                $esIa = ($nuevoModo === 'ia') ? 1 : 0;
+
                 $casNueva = casillasVacias();
                 $marNueva = array_fill(0, 9, '');
                 $colaXNueva = [];
@@ -879,6 +1029,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
+                $ahPal = '';
+                $ahPis = '';
+                $ahAut = '';
+                $ahAid = '';
+                $ahEst = 'esperando';
+                $ahRon = 0;
+                if ($juegoAct === 'ahorcado' && $esIa === 1) {
+                    [$ahPal, $ahPis] = palabraAleatoriaAhorcado();
+                    $ahAut = 'IA';
+                    $ahAid = 'IA_BOT';
+                    $ahEst = 'jugando';
+                    $ahRon = 1;
+                }
+
+                $d1A = 1;
+                $d1B = 1;
+                $t1 = 0;
+                $dTur = 'J1';
+                $dId1 = '';
+                $dAp1 = '';
+                if ($juegoAct === 'dados' && $esIa === 1) {
+                    $d1A = random_int(1, 6);
+                    $d1B = random_int(1, 6);
+                    $t1 = $d1A + $d1B;
+                    $dTur = 'J2';
+                    $dId1 = 'IA_BOT';
+                    $dAp1 = 'IA';
+                }
+
                 $pdo->prepare('
                     UPDATE salas
                     SET modo = :m, casillas = :cas, marcas = :mar, tiempos = :tie,
@@ -886,7 +1065,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         reloj_x_restante = :rx, reloj_o_restante = :ro, reloj_ultimo_tick = :ut,
                         turno = :tur, ronda_triqui = 1, triqui_inicia = :ini, triqui_ficha_j1 = "X",
                         jugador_x_id = "", jugador_o_id = "", triqui_apodo1 = "", triqui_apodo2 = "",
-                        ganador = NULL, linea = "[]", empate = 0, mensaje_final = NULL, actualizado = :act
+                        ganador = NULL, linea = "[]", empate = 0, mensaje_final = NULL,
+                        ahorcado_palabra = :ah_pal, ahorcado_pista = :ah_pis, ahorcado_autor = :ah_aut,
+                        ahorcado_autor_id = :ah_aid, ahorcado_letras = "[]", ahorcado_errores = 0,
+                        ahorcado_estado = :ah_est, ahorcado_ronda = :ah_ron,
+                        ppt_ia = :ppt_ia, ppt_j1 = "", ppt_j2 = "", ppt_resultado = "",
+                        dados_ia = :dia, dados_d1_a = :d1a, dados_d1_b = :d1b, dados_d2_a = 1, dados_d2_b = 1,
+                        dados_tirada1 = :t1, dados_tirada2 = 0, dados_turno = :dtur,
+                        dados_id1 = :did1, dados_id2 = "", dados_apodo1 = :dap1, dados_apodo2 = "", dados_resultado = "",
+                        actualizado = :act
                     WHERE codigo = :c
                 ')->execute([
                     'm' => $nuevoModo,
@@ -900,6 +1087,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'ut' => $ahora,
                     'tur' => $turnoNuevo,
                     'ini' => $iniciaNuevo,
+                    'ah_pal' => $ahPal,
+                    'ah_pis' => $ahPis,
+                    'ah_aut' => $ahAut,
+                    'ah_aid' => $ahAid,
+                    'ah_est' => $ahEst,
+                    'ah_ron' => $ahRon,
+                    'ppt_ia' => ($juegoAct === 'ppt' && $esIa === 1) ? 1 : 0,
+                    'dia' => ($juegoAct === 'dados' && $esIa === 1) ? 1 : 0,
+                    'd1a' => $d1A,
+                    'd1b' => $d1B,
+                    't1' => $t1,
+                    'dtur' => $dTur,
+                    'did1' => $dId1,
+                    'dap1' => $dAp1,
                     'act' => max($ahora, (int) $sala['actualizado'] + 1),
                     'c' => $codigoSalaPost,
                 ]);
@@ -1006,7 +1207,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $turnoRol = ($turnoRol === 'J1') ? 'J2' : 'J1';
                     if ($modoAct === 'ia' && $turnoRol === 'J2') {
-                        $iaIdx = calcularJugadaIA($marcas, (string) ($sala['dificultad'] ?? 'dificil'), $fichaJ2);
+                        $iaIdx = calcularJugadaIA($marcas, $difSala, $fichaJ2);
                         if ($iaIdx >= 0 && $marcas[$iaIdx] === '') {
                             $marcas[$iaIdx] = $fichaJ2;
                             $casillas[$iaIdx] = $fichaJ2;
@@ -1084,7 +1285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $turnoSiguiente = $nuevoInicia;
 
                 if ($modoAct === 'ia' && $nuevoInicia === 'J2') {
-                    $iaApertura = calcularJugadaIA($marNueva, (string) ($sala['dificultad'] ?? 'dificil'), $fichaJ2Sig);
+                    $iaApertura = calcularJugadaIA($marNueva, $difSala, $fichaJ2Sig);
                     if ($iaApertura >= 0) {
                         $marNueva[$iaApertura] = $fichaJ2Sig;
                         $casNueva[$iaApertura] = $fichaJ2Sig;
@@ -1123,29 +1324,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'c' => $codigoSalaPost,
                 ]);
                 $pdo->commit();
-            } elseif ($accion === 'ahorcado_definir' || $accion === 'ahorcado_aleatoria') {
-                if ($accion === 'ahorcado_aleatoria') {
-                    [$palabra, $pista] = palabraAleatoriaAhorcado();
-                } else {
+            } elseif ($accion === 'ahorcado_definir' || $accion === 'ahorcado_aleatoria' || $accion === 'ahorcado_ia_inicia') {
+                if ($accion === 'ahorcado_definir') {
                     $palabra = normalizarPalabraAhorcado((string) ($_POST['palabra'] ?? ''));
                     $pista = mb_substr(trim((string) ($_POST['pista'] ?? '')), 0, 80);
                     if (mb_strlen(str_replace(' ', '', $palabra), 'UTF-8') < 2) {
                         throw new RuntimeException('Ingresa una palabra de al menos 2 letras.');
                     }
+                    $autorNom = $apodo !== '' ? $apodo : 'Retador';
+                    $autorId = $uid;
+                } elseif ($accion === 'ahorcado_ia_inicia') {
+                    [$palabra, $pista] = palabraAleatoriaAhorcado();
+                    $autorNom = 'IA';
+                    $autorId = 'IA_BOT';
+                } else {
+                    [$palabra, $pista] = palabraAleatoriaAhorcado();
+                    $autorNom = $apodo !== '' ? $apodo : 'Reto del Sistema';
+                    $autorId = '';
                 }
-                $autorNom = $apodo !== '' ? $apodo : ($accion === 'ahorcado_aleatoria' ? 'Reto del Sistema' : 'Retador');
+
+                $nuevaRondaAh = max(1, (int) ($sala['ahorcado_ronda'] ?? 0) + 1);
                 $pdo->prepare('
                     UPDATE salas
                     SET ahorcado_palabra = :pal, ahorcado_pista = :pis, ahorcado_autor = :aut,
                         ahorcado_autor_id = :aid, ahorcado_ganador = "", ahorcado_perdedor = "",
                         ahorcado_letras = "[]", ahorcado_errores = 0, ahorcado_estado = "jugando",
+                        ahorcado_ronda = :ron,
                         actualizado = :act
                     WHERE codigo = :c
                 ')->execute([
                     'pal' => $palabra,
                     'pis' => $pista,
                     'aut' => $autorNom,
-                    'aid' => $accion === 'ahorcado_aleatoria' ? '' : $uid,
+                    'aid' => $autorId,
+                    'ron' => $nuevaRondaAh,
                     'act' => max($ahora, (int) $sala['actualizado'] + 1),
                     'c' => $codigoSalaPost,
                 ]);
@@ -1155,7 +1367,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('No hay una ronda activa de Ahorcado.');
                 }
                 $autorId = (string) ($sala['ahorcado_autor_id'] ?? '');
-                if ($autorId !== '' && $uid !== '' && $uid === $autorId) {
+                if ($autorId !== '' && $autorId !== 'IA_BOT' && $uid !== '' && $uid === $autorId) {
                     throw new RuntimeException('Tú propusiste la palabra de esta ronda; otro jugador debe adivinarla.');
                 }
 
@@ -1195,7 +1407,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $ganadas++;
                     $ganadorAh = $jugadorNom;
                     $perdedorAh = $autorNom;
-                    sumarPuntosSemana($pdo, $jugadorNom, PUNTOS_VICTORIA_AHORCADO);
+                    if ($autorId !== 'IA_BOT') sumarPuntosSemana($pdo, $jugadorNom, PUNTOS_VICTORIA_AHORCADO);
                     [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ahorcado', $ganadorAh);
                     $hist = agregarHistorial($hist, "Ahorcado: {$ganadorAh} adivinó ({$palabra})");
                 } elseif ($errores >= 6) {
@@ -1203,9 +1415,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $perdidas++;
                     $ganadorAh = $autorNom;
                     $perdedorAh = $jugadorNom;
-                    if ($autorId !== '') sumarPuntosSemana($pdo, $autorNom, PUNTOS_VICTORIA_AHORCADO);
+                    if ($autorId !== '' && $autorId !== 'IA_BOT') sumarPuntosSemana($pdo, $autorNom, PUNTOS_VICTORIA_AHORCADO);
                     [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ahorcado', $ganadorAh);
                     $hist = agregarHistorial($hist, "Ahorcado: {$jugadorNom} falló en ({$palabra})");
+                } elseif ($autorId !== '' && $autorId !== 'IA_BOT' && $uid === $autorId) {
+                    $letIa = elegirLetraIAhorcado($palabra, $letras, $difSala);
+                    if ($letIa !== '') {
+                        $letras[] = $letIa;
+                        if (mb_strpos($palabra, $letIa, 0, 'UTF-8') === false) $errores++;
+                        $compIa = true;
+                        for ($i = 0; $i < $len; $i++) {
+                            $ch = mb_substr($palabra, $i, 1, 'UTF-8');
+                            if ($ch !== ' ' && !in_array($ch, $letras, true)) {
+                                $compIa = false;
+                                break;
+                            }
+                        }
+                        if ($compIa) {
+                            $estado = 'gano';
+                            $ganadas++;
+                            $ganadorAh = 'IA';
+                            $perdedorAh = $autorNom;
+                            [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ahorcado', 'IA');
+                            $hist = agregarHistorial($hist, "Ahorcado: la IA adivinó ({$palabra})");
+                        } elseif ($errores >= 6) {
+                            $estado = 'perdio';
+                            $perdidas++;
+                            $ganadorAh = $autorNom;
+                            $perdedorAh = 'IA';
+                            sumarPuntosSemana($pdo, $autorNom, PUNTOS_VICTORIA_AHORCADO);
+                            [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ahorcado', $ganadorAh);
+                            $hist = agregarHistorial($hist, "Ahorcado: la IA falló en ({$palabra})");
+                        }
+                    }
                 }
 
                 $pdo->prepare('
@@ -1232,12 +1474,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'c' => $codigoSalaPost,
                 ]);
                 $pdo->commit();
+            } elseif ($accion === 'ppt_toggle_ia') {
+                $actualIa = ((int) ($sala['ppt_ia'] ?? 0) === 1) ? 1 : 0;
+                $nuevoIa = $actualIa === 1 ? 0 : 1;
+                $pdo->prepare('
+                    UPDATE salas
+                    SET ppt_ia = :ia, ppt_j1 = "", ppt_j2 = "", ppt_resultado = "",
+                        ppt_id2 = CASE WHEN :ia = 1 THEN "IA_BOT" ELSE "" END,
+                        ppt_apodo2 = CASE WHEN :ia = 1 THEN "IA" ELSE "" END,
+                        actualizado = :act
+                    WHERE codigo = :c
+                ')->execute([
+                    'ia' => $nuevoIa,
+                    'act' => max($ahora, (int) $sala['actualizado'] + 1),
+                    'c' => $codigoSalaPost,
+                ]);
+                $pdo->commit();
             } elseif ($accion === 'ppt_elegir') {
                 $jugada = strtolower(trim((string) ($_POST['jugada'] ?? '')));
                 if (!in_array($jugada, ['piedra', 'papel', 'tijera'], true)) {
                     throw new RuntimeException('Jugada de PPT no válida.');
                 }
 
+                $iaActiva = ((int) ($sala['ppt_ia'] ?? 0) === 1) || ($modoAct === 'ia');
+                $rondaPpt = max(1, (int) ($sala['ppt_ronda'] ?? 1));
                 $j1 = (string) ($sala['ppt_j1'] ?? '');
                 $j2 = (string) ($sala['ppt_j2'] ?? '');
                 $id1 = (string) ($sala['ppt_id1'] ?? '');
@@ -1246,30 +1506,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ap2 = (string) ($sala['ppt_apodo2'] ?? '');
                 $nombreActual = $apodo !== '' ? $apodo : '';
 
-                if ($id1 === '') {
-                    if ($id2 !== '' && $uid === $id2) {
-                        throw new RuntimeException('Ya eres J2 en esta ronda de PPT; no puedes elegir por J1.');
+                if ($iaActiva) {
+                    $iaAbre = ($rondaPpt % 2 === 0);
+                    if ($j1 === '' && $j2 === '' && $iaAbre) {
+                        $j2 = elegirJugadaPptIA($difSala);
+                        $id2 = 'IA_BOT';
+                        $ap2 = 'IA';
                     }
-                    $id1 = $uid;
-                    $ap1 = $nombreActual !== '' ? $nombreActual : 'Jugador 1';
-                    $j1 = $jugada;
-                } elseif ($id1 === $uid) {
+                    if ($id1 === '') $id1 = $uid;
+                    elseif ($id1 !== $uid) throw new RuntimeException('El puesto J1 ya está ocupado en esta ronda.');
                     if ($nombreActual !== '') $ap1 = $nombreActual;
-                    if ($j1 !== '') throw new RuntimeException('Ya enviaste tu elección para esta ronda; espera al otro jugador.');
+                    if ($j1 !== '') throw new RuntimeException('Ya enviaste tu jugada para esta ronda; pulsa Siguiente ronda.');
                     $j1 = $jugada;
-                } elseif ($id2 === '') {
-                    if ($uid === $id1) {
-                        throw new RuntimeException('Ya elegiste como J1 en esta ronda; espera a otro jugador como J2.');
+                    if ($j2 === '') {
+                        $j2 = elegirJugadaPptIA($difSala);
+                        $id2 = 'IA_BOT';
+                        $ap2 = 'IA';
                     }
-                    $id2 = $uid;
-                    $ap2 = $nombreActual !== '' ? $nombreActual : 'Jugador 2';
-                    $j2 = $jugada;
-                } elseif ($id2 === $uid) {
-                    if ($nombreActual !== '') $ap2 = $nombreActual;
-                    if ($j2 !== '') throw new RuntimeException('Ya enviaste tu elección para esta ronda; espera al otro jugador.');
-                    $j2 = $jugada;
                 } else {
-                    throw new RuntimeException('Los puestos J1 y J2 ya están ocupados en esta ronda.');
+                    if ($id1 === '') {
+                        if ($id2 !== '' && $uid === $id2) {
+                            throw new RuntimeException('Ya eres J2 en esta ronda de PPT; no puedes elegir por J1.');
+                        }
+                        $id1 = $uid;
+                        $ap1 = $nombreActual !== '' ? $nombreActual : 'Jugador 1';
+                        $j1 = $jugada;
+                    } elseif ($id1 === $uid) {
+                        if ($nombreActual !== '') $ap1 = $nombreActual;
+                        if ($j1 !== '') throw new RuntimeException('Ya enviaste tu elección para esta ronda; espera al otro jugador.');
+                        $j1 = $jugada;
+                    } elseif ($id2 === '') {
+                        if ($uid === $id1) {
+                            throw new RuntimeException('Ya elegiste como J1 en esta ronda; espera a otro jugador como J2.');
+                        }
+                        $id2 = $uid;
+                        $ap2 = $nombreActual !== '' ? $nombreActual : 'Jugador 2';
+                        $j2 = $jugada;
+                    } elseif ($id2 === $uid) {
+                        if ($nombreActual !== '') $ap2 = $nombreActual;
+                        if ($j2 !== '') throw new RuntimeException('Ya enviaste tu elección para esta ronda; espera al otro jugador.');
+                        $j2 = $jugada;
+                    } else {
+                        throw new RuntimeException('Los puestos J1 y J2 ya están ocupados en esta ronda.');
+                    }
                 }
 
                 $p1 = (int) ($sala['ppt_p1'] ?? 0);
@@ -1279,7 +1558,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($j1 !== '' && $j2 !== '') {
                     $n1 = $ap1 !== '' ? $ap1 : 'Jugador 1';
-                    $n2 = $ap2 !== '' ? $ap2 : 'Jugador 2';
+                    $n2 = $iaActiva ? 'IA' : ($ap2 !== '' ? $ap2 : 'Jugador 2');
                     if ($j1 === $j2) {
                         $empPpt++;
                         $resPpt = "Empate ({$j1} vs {$j2})";
@@ -1291,13 +1570,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ($j1 === 'papel' && $j2 === 'piedra')
                     ) {
                         $p1 += PUNTOS_VICTORIA_PPT;
-                        sumarPuntosSemana($pdo, $n1, PUNTOS_VICTORIA_PPT);
+                        if (!$iaActiva) sumarPuntosSemana($pdo, $n1, PUNTOS_VICTORIA_PPT);
                         [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ppt', $n1);
                         $resPpt = "Ganó {$n1} ({$j1} vence a {$j2})";
                         $hist = agregarHistorial($hist, "PPT: ganó {$n1} sobre {$n2}");
                     } else {
                         $p2 += PUNTOS_VICTORIA_PPT;
-                        sumarPuntosSemana($pdo, $n2, PUNTOS_VICTORIA_PPT);
+                        if (!$iaActiva) sumarPuntosSemana($pdo, $n2, PUNTOS_VICTORIA_PPT);
                         [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'ppt', $n2);
                         $resPpt = "Ganó {$n2} ({$j2} vence a {$j1})";
                         $hist = agregarHistorial($hist, "PPT: ganó {$n2} sobre {$n1}");
@@ -1333,22 +1612,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->commit();
             } elseif ($accion === 'ppt_siguiente_ronda' || $accion === 'ppt_limpiar') {
                 $limpiarRoles = ($accion === 'ppt_limpiar');
+                $iaActiva = ((int) ($sala['ppt_ia'] ?? 0) === 1) || ($modoAct === 'ia');
+                $nuevaRondaPpt = $limpiarRoles ? 1 : (max(1, (int) ($sala['ppt_ronda'] ?? 1)) + 1);
+                $j2Inicio = '';
+                $id2Inicio = $limpiarRoles ? '' : (string) ($sala['ppt_id2'] ?? '');
+                $ap2Inicio = $limpiarRoles ? '' : (string) ($sala['ppt_apodo2'] ?? '');
+
+                if ($iaActiva && ($nuevaRondaPpt % 2 === 0)) {
+                    $j2Inicio = elegirJugadaPptIA($difSala);
+                    $id2Inicio = 'IA_BOT';
+                    $ap2Inicio = 'IA';
+                }
+
                 $pdo->prepare('
                     UPDATE salas
-                    SET ppt_j1 = "", ppt_j2 = "", ppt_resultado = "",
+                    SET ppt_j1 = "", ppt_j2 = :j2i, ppt_resultado = "", ppt_ronda = :ron,
                         ppt_id1 = CASE WHEN :lim = 1 THEN "" ELSE ppt_id1 END,
-                        ppt_id2 = CASE WHEN :lim = 1 THEN "" ELSE ppt_id2 END,
+                        ppt_id2 = :id2i,
                         ppt_apodo1 = CASE WHEN :lim = 1 THEN "" ELSE ppt_apodo1 END,
-                        ppt_apodo2 = CASE WHEN :lim = 1 THEN "" ELSE ppt_apodo2 END,
+                        ppt_apodo2 = :ap2i,
                         actualizado = :act
                     WHERE codigo = :c
                 ')->execute([
+                    'j2i' => $j2Inicio,
+                    'ron' => $nuevaRondaPpt,
                     'lim' => $limpiarRoles ? 1 : 0,
+                    'id2i' => $id2Inicio,
+                    'ap2i' => $ap2Inicio,
+                    'act' => max($ahora, (int) $sala['actualizado'] + 1),
+                    'c' => $codigoSalaPost,
+                ]);
+                $pdo->commit();
+            } elseif ($accion === 'dados_toggle_ia') {
+                $actualIa = ((int) ($sala['dados_ia'] ?? 0) === 1) ? 1 : 0;
+                $nuevoIa = $actualIa === 1 ? 0 : 1;
+                $rondaD = max(1, (int) ($sala['dados_ronda'] ?? 1));
+                $d1A = 1;
+                $d1B = 1;
+                $t1 = 0;
+                $dTur = 'J1';
+                $id1 = '';
+                $ap1 = '';
+                if ($nuevoIa === 1 && ($rondaD % 2 === 1)) {
+                    $d1A = random_int(1, 6);
+                    $d1B = random_int(1, 6);
+                    $t1 = $d1A + $d1B;
+                    $dTur = 'J2';
+                    $id1 = 'IA_BOT';
+                    $ap1 = 'IA';
+                }
+                $pdo->prepare('
+                    UPDATE salas
+                    SET dados_ia = :ia, dados_d1_a = :d1a, dados_d1_b = :d1b, dados_d2_a = 1, dados_d2_b = 1,
+                        dados_tirada1 = :t1, dados_tirada2 = 0, dados_turno = :dtur,
+                        dados_id1 = :id1, dados_id2 = "", dados_apodo1 = :ap1, dados_apodo2 = "", dados_resultado = "",
+                        actualizado = :act
+                    WHERE codigo = :c
+                ')->execute([
+                    'ia' => $nuevoIa,
+                    'd1a' => $d1A,
+                    'd1b' => $d1B,
+                    't1' => $t1,
+                    'dtur' => $dTur,
+                    'id1' => $id1,
+                    'ap1' => $ap1,
                     'act' => max($ahora, (int) $sala['actualizado'] + 1),
                     'c' => $codigoSalaPost,
                 ]);
                 $pdo->commit();
             } elseif ($accion === 'dados_tirar') {
+                $iaActiva = ((int) ($sala['dados_ia'] ?? 0) === 1) || ($modoAct === 'ia');
                 $id1 = (string) ($sala['dados_id1'] ?? '');
                 $id2 = (string) ($sala['dados_id2'] ?? '');
                 $ap1 = (string) ($sala['dados_apodo1'] ?? '');
@@ -1362,33 +1695,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $t2 = (int) ($sala['dados_tirada2'] ?? 0);
                 $nombreActual = $apodo !== '' ? $apodo : '';
 
-                if ($turnoD === 'J1') {
-                    if ($t1 > 0) throw new RuntimeException('Ya tiraste tus dados en esta ronda; espera al otro jugador.');
-                    if ($id2 !== '' && $uid === $id2) {
-                        throw new RuntimeException('Ya eres J2 en esta ronda de Dados; no puedes lanzar por J1.');
+                if ($iaActiva) {
+                    if ($turnoD === 'J1' && $t1 === 0) {
+                        $d1A = random_int(1, 6);
+                        $d1B = random_int(1, 6);
+                        $t1 = $d1A + $d1B;
+                        $id1 = 'IA_BOT';
+                        $ap1 = 'IA';
+                        $turnoD = 'J2';
+                    } elseif ($turnoD === 'J2' && $t2 === 0) {
+                        $d2A = random_int(1, 6);
+                        $d2B = random_int(1, 6);
+                        $t2 = $d2A + $d2B;
+                        if ($id2 === '') $id2 = $uid;
+                        elseif ($id2 !== $uid) throw new RuntimeException('El puesto J2 ya está ocupado en esta ronda.');
+                        if ($nombreActual !== '') $ap2 = $nombreActual;
+                        if ($t1 === 0) {
+                            $d1A = random_int(1, 6);
+                            $d1B = random_int(1, 6);
+                            $t1 = $d1A + $d1B;
+                            $id1 = 'IA_BOT';
+                            $ap1 = 'IA';
+                        }
+                    } else {
+                        throw new RuntimeException('La ronda de dados ya está completa; pulsa Siguiente ronda.');
                     }
-                    if ($id1 !== '' && $id1 !== $uid) {
-                        throw new RuntimeException('Es el turno de J1; no puedes lanzar por el otro jugador.');
-                    }
-                    if ($id1 === '') $id1 = $uid;
-                    if ($nombreActual !== '') $ap1 = $nombreActual;
-                    $d1A = random_int(1, 6);
-                    $d1B = random_int(1, 6);
-                    $t1 = $d1A + $d1B;
-                    $turnoD = 'J2';
                 } else {
-                    if ($t2 > 0) throw new RuntimeException('Ya tiraste tus dados en esta ronda; inicia la siguiente ronda.');
-                    if ($id1 !== '' && $uid === $id1) {
-                        throw new RuntimeException('Ya tiraste tus dados como J1; espera a otro jugador como J2.');
+                    if ($turnoD === 'J1') {
+                        if ($t1 > 0) throw new RuntimeException('Ya tiraste tus dados en esta ronda; espera al otro jugador.');
+                        if ($id2 !== '' && $uid === $id2) {
+                            throw new RuntimeException('Ya eres J2 en esta ronda de Dados; no puedes lanzar por J1.');
+                        }
+                        if ($id1 !== '' && $id1 !== $uid) {
+                            throw new RuntimeException('Es el turno de J1; no puedes lanzar por el otro jugador.');
+                        }
+                        if ($id1 === '') $id1 = $uid;
+                        if ($nombreActual !== '') $ap1 = $nombreActual;
+                        $d1A = random_int(1, 6);
+                        $d1B = random_int(1, 6);
+                        $t1 = $d1A + $d1B;
+                        $turnoD = 'J2';
+                    } else {
+                        if ($t2 > 0) throw new RuntimeException('Ya tiraste tus dados en esta ronda; inicia la siguiente ronda.');
+                        if ($id1 !== '' && $uid === $id1) {
+                            throw new RuntimeException('Ya tiraste tus dados como J1; espera a otro jugador como J2.');
+                        }
+                        if ($id2 !== '' && $id2 !== $uid) {
+                            throw new RuntimeException('Es el turno de J2; no puedes lanzar por el otro jugador.');
+                        }
+                        if ($id2 === '') $id2 = $uid;
+                        if ($nombreActual !== '') $ap2 = $nombreActual;
+                        $d2A = random_int(1, 6);
+                        $d2B = random_int(1, 6);
+                        $t2 = $d2A + $d2B;
                     }
-                    if ($id2 !== '' && $id2 !== $uid) {
-                        throw new RuntimeException('Es el turno de J2; no puedes lanzar por el otro jugador.');
-                    }
-                    if ($id2 === '') $id2 = $uid;
-                    if ($nombreActual !== '') $ap2 = $nombreActual;
-                    $d2A = random_int(1, 6);
-                    $d2B = random_int(1, 6);
-                    $t2 = $d2A + $d2B;
                 }
 
                 $p1 = (int) ($sala['dados_p1'] ?? 0);
@@ -1397,7 +1757,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $resD = (string) ($sala['dados_resultado'] ?? '');
 
                 if ($t1 > 0 && $t2 > 0) {
-                    $n1 = $ap1 !== '' ? $ap1 : 'Jugador 1';
+                    $n1 = $iaActiva ? 'IA' : ($ap1 !== '' ? $ap1 : 'Jugador 1');
                     $n2 = $ap2 !== '' ? $ap2 : 'Jugador 2';
                     if ($t1 === $t2) {
                         $empD++;
@@ -1406,13 +1766,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $hist = agregarHistorial($hist, "Dados: empate {$t1} vs {$t2} ({$n1} y {$n2})");
                     } elseif ($t1 > $t2) {
                         $p1 += PUNTOS_VICTORIA_DADOS;
-                        sumarPuntosSemana($pdo, $n1, PUNTOS_VICTORIA_DADOS);
+                        if (!$iaActiva) sumarPuntosSemana($pdo, $n1, PUNTOS_VICTORIA_DADOS);
                         [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'dados', $n1);
                         $resD = "Ganó {$n1} ({$t1} vs {$t2}) +" . PUNTOS_VICTORIA_DADOS . ' pts';
                         $hist = agregarHistorial($hist, "Dados: ganó {$n1} ({$t1} vs {$t2})");
                     } else {
                         $p2 += PUNTOS_VICTORIA_DADOS;
-                        sumarPuntosSemana($pdo, $n2, PUNTOS_VICTORIA_DADOS);
+                        if (!$iaActiva) sumarPuntosSemana($pdo, $n2, PUNTOS_VICTORIA_DADOS);
                         [$rachaJ, $rachaQ, $rachaN] = actualizarRacha($rachaJ, $rachaQ, $rachaN, 'dados', $n2);
                         $resD = "Ganó {$n2} ({$t2} vs {$t1}) +" . PUNTOS_VICTORIA_DADOS . ' pts';
                         $hist = agregarHistorial($hist, "Dados: ganó {$n2} ({$t2} vs {$t1})");
@@ -1454,17 +1814,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->commit();
             } elseif ($accion === 'dados_siguiente_ronda' || $accion === 'dados_limpiar') {
                 $limpiarRolesD = ($accion === 'dados_limpiar');
+                $iaActiva = ((int) ($sala['dados_ia'] ?? 0) === 1) || ($modoAct === 'ia');
+                $nuevaRondaD = $limpiarRolesD ? 1 : (max(1, (int) ($sala['dados_ronda'] ?? 1)) + 1);
+
+                $d1A = 1;
+                $d1B = 1;
+                $t1 = 0;
+                $dTur = 'J1';
+                $id1Ini = $limpiarRolesD ? '' : (string) ($sala['dados_id1'] ?? '');
+                $ap1Ini = $limpiarRolesD ? '' : (string) ($sala['dados_apodo1'] ?? '');
+
+                if ($iaActiva && ($nuevaRondaD % 2 === 1)) {
+                    $d1A = random_int(1, 6);
+                    $d1B = random_int(1, 6);
+                    $t1 = $d1A + $d1B;
+                    $dTur = 'J2';
+                    $id1Ini = 'IA_BOT';
+                    $ap1Ini = 'IA';
+                }
+
                 $pdo->prepare('
                     UPDATE salas
-                    SET dados_tirada1 = 0, dados_tirada2 = 0, dados_turno = "J1", dados_resultado = "",
-                        dados_id1 = CASE WHEN :lim = 1 THEN "" ELSE dados_id1 END,
+                    SET dados_d1_a = :d1a, dados_d1_b = :d1b, dados_d2_a = 1, dados_d2_b = 1,
+                        dados_tirada1 = :t1, dados_tirada2 = 0, dados_turno = :dtur, dados_resultado = "",
+                        dados_ronda = :ron,
+                        dados_id1 = :id1i,
                         dados_id2 = CASE WHEN :lim = 1 THEN "" ELSE dados_id2 END,
-                        dados_apodo1 = CASE WHEN :lim = 1 THEN "" ELSE dados_apodo1 END,
+                        dados_apodo1 = :ap1i,
                         dados_apodo2 = CASE WHEN :lim = 1 THEN "" ELSE dados_apodo2 END,
                         actualizado = :act
                     WHERE codigo = :c
                 ')->execute([
+                    'd1a' => $d1A,
+                    'd1b' => $d1B,
+                    't1' => $t1,
+                    'dtur' => $dTur,
+                    'ron' => $nuevaRondaD,
+                    'id1i' => $id1Ini,
                     'lim' => $limpiarRolesD ? 1 : 0,
+                    'ap1i' => $ap1Ini,
                     'act' => max($ahora, (int) $sala['actualizado'] + 1),
                     'c' => $codigoSalaPost,
                 ]);
@@ -1542,6 +1930,9 @@ $juegoActivo = $estadoInicial['juego'] ?? 'triqui';
 $temaDiario = obtenerTemaDiarioInicio($ahoraRequest);
 $promoExterna = cargarPromoExterna();
 
+$climaCiclo = ((int) ($temaDiario['dia_index'] ?? 0) + (int) date('G')) % 3;
+$climaClase = $climaCiclo === 1 ? 'clima-lluvia' : ($climaCiclo === 2 ? 'clima-flores' : 'clima-brisa');
+
 function formatearComparativaMensual(array $v): string {
     $act = (int) ($v['actual'] ?? 0);
     $ant = (int) ($v['anterior'] ?? 0);
@@ -1561,16 +1952,17 @@ function formatearComparativaMensual(array $v): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title><?= $salaActual ? 'Sala ' . htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') . ' · Arena Multijugador' : 'Arena Multijugador' ?></title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='pestanaGrad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='50%25' stop-color='%23ec4899'/%3E%3Cstop offset='100%25' stop-color='%23facc15'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='%23070b16'/%3E%3Crect x='2.5' y='2.5' width='59' height='59' rx='15.5' fill='none' stroke='url(%23pestanaGrad)' stroke-width='3'/%3E%3Cpolygon points='32,10 38.5,25.5 54,32 38.5,38.5 32,54 25.5,38.5 10,32 25.5,25.5' fill='url(%23pestanaGrad)'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23070b16'/%3E%3C/svg%3E" />
+  <title><?= $salaActual ? 'Arena Multijugador · Sala ' . htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') : 'Arena Multijugador' ?></title>
   <style>
     :root {
       --bg: #040711;
-      --surface: rgba(13, 22, 41, 0.94);
-      --surface-elevated: rgba(18, 30, 55, 0.98);
-      --surface-tile: rgba(24, 39, 70, 0.95);
-      --border: rgba(138, 174, 228, 0.25);
+      --surface: rgba(14, 24, 45, 0.95);
+      --surface-elevated: rgba(19, 32, 58, 0.98);
+      --surface-tile: rgba(25, 41, 74, 0.96);
+      --border: rgba(146, 182, 235, 0.27);
       --txt: #f5f8fd;
-      --muted: #a2b4d0;
+      --muted: #a6b8d4;
       --cyan: #38bdf8;
       --indigo: #818cf8;
       --violet: #a855f7;
@@ -1587,46 +1979,62 @@ function formatearComparativaMensual(array $v): string {
       --surface: rgba(8, 13, 25, 0.99);
       --surface-elevated: rgba(11, 18, 34, 0.99);
       --surface-tile: rgba(18, 29, 53, 0.99);
-      --border: rgba(186, 214, 255, 0.36);
-      --muted: #c2d1e8;
+      --border: rgba(186, 214, 255, 0.38);
+      --muted: #c6d5ec;
     }
-    body.mov-suave .bichos-capa { opacity: 0.42; }
+    body.mov-suave .bichos-capa,
+    body.mov-suave .clima-capa { opacity: 0.42; }
     body.mov-suave .bicho-item { animation-duration: 24s !important; }
-    body.mov-apagado .bichos-capa { display: none; }
+    body.mov-apagado .bichos-capa,
+    body.mov-apagado .clima-capa { display: none; }
 
     * { box-sizing: border-box; }
     @keyframes popIn {
-      0% { opacity: 0; transform: scale(0.86); }
+      0% { opacity: 0; transform: scale(0.88); }
       100% { opacity: 1; transform: scale(1); }
     }
     @keyframes vueloCurvoA {
       0% { transform: translate(0px, 0px) rotate(6deg); }
-      25% { transform: translate(58px, -32px) rotate(-9deg); }
-      50% { transform: translate(112px, 10px) rotate(11deg); }
-      75% { transform: translate(44px, 34px) rotate(-7deg); }
+      25% { transform: translate(62px, -34px) rotate(-9deg); }
+      50% { transform: translate(118px, 12px) rotate(11deg); }
+      75% { transform: translate(46px, 36px) rotate(-7deg); }
       100% { transform: translate(0px, 0px) rotate(6deg); }
     }
     @keyframes vueloCurvoB {
       0% { transform: translate(0px, 0px) rotate(-5deg); }
-      30% { transform: translate(-68px, -24px) rotate(8deg); }
-      65% { transform: translate(-28px, 32px) rotate(-10deg); }
+      30% { transform: translate(-72px, -26px) rotate(8deg); }
+      65% { transform: translate(-30px, 34px) rotate(-10deg); }
       100% { transform: translate(0px, 0px) rotate(-5deg); }
     }
     @keyframes aleteoMariposa {
       0%, 100% { transform: scaleX(1) rotate(4deg); }
-      50% { transform: scaleX(0.32) rotate(-4deg); }
+      50% { transform: scaleX(0.30) rotate(-4deg); }
     }
     @keyframes caminataBicho {
       0% { transform: translateX(0px) scaleX(1); }
-      46% { transform: translateX(88px) scaleX(1); }
-      50% { transform: translateX(88px) scaleX(-1); }
+      46% { transform: translateX(92px) scaleX(1); }
+      50% { transform: translateX(92px) scaleX(-1); }
       96% { transform: translateX(0px) scaleX(-1); }
       100% { transform: translateX(0px) scaleX(1); }
+    }
+    @keyframes caerFlor {
+      0% { transform: translate3d(0px, -40px, 0) rotate(0deg); opacity: 0; }
+      15% { opacity: 0.85; }
+      50% { transform: translate3d(38px, 48vh, 0) rotate(175deg); opacity: 0.85; }
+      88% { opacity: 0.75; }
+      100% { transform: translate3d(-18px, 104vh, 0) rotate(350deg); opacity: 0; }
+    }
+    @keyframes caerGota {
+      0% { transform: translate3d(0px, -45px, 0); opacity: 0; }
+      15% { opacity: 0.58; }
+      85% { opacity: 0.58; }
+      100% { transform: translate3d(-24px, 104vh, 0); opacity: 0; }
     }
     @keyframes pulsoSuave {
       0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.28); }
       50% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
     }
+
     body {
       margin: 0;
       font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -1645,28 +2053,49 @@ function formatearComparativaMensual(array $v): string {
       background-size: auto, auto, auto, 36px 36px, 36px 36px, auto;
     }
 
-    .bichos-capa {
+    .bichos-capa, .clima-capa {
       position: fixed;
       inset: 0;
       pointer-events: none;
-      z-index: 2;
       overflow: hidden;
     }
+    .clima-capa { z-index: 1; }
+    .bichos-capa { z-index: 2; }
+
+    .gota {
+      position: fixed; top: -40px; width: 2px; height: 18px; border-radius: 999px;
+      background: linear-gradient(180deg, rgba(125, 211, 252, 0), rgba(125, 211, 252, 0.65));
+      display: none;
+    }
+    body.clima-lluvia .gota { display: block; animation: caerGota var(--dur, 1.3s) linear var(--delay, 0s) infinite; }
+
+    .flor-petalo {
+      position: fixed; top: -36px; width: 14px; height: 14px;
+      display: none;
+    }
+    body.clima-flores .flor-petalo { display: block; animation: caerFlor var(--dur, 9s) ease-in-out var(--delay, 0s) infinite; }
+
     .bicho-item { position: fixed; pointer-events: none; }
     .bicho-capa-cerca { z-index: 2; }
-    .bicho-capa-media { opacity: 0.78; }
-    .bicho-capa-fondo { opacity: 0.52; transform: scale(0.76); }
+    .bicho-capa-media { opacity: 0.82; }
+    .bicho-capa-fondo { opacity: 0.56; transform: scale(0.78); }
 
-    .bicho-mosquita-1 { top: 112px; right: 11%; width: 26px; height: 22px; animation: vueloCurvoA 9.5s ease-in-out infinite; filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.45)); }
-    .bicho-mosquita-2 { top: 245px; left: 8%; width: 22px; height: 19px; animation: vueloCurvoB 11.2s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.42)); }
-    .bicho-luciernaga-1 { top: 420px; right: 6%; width: 24px; height: 20px; animation: vueloCurvoB 13s ease-in-out infinite; filter: drop-shadow(0 0 11px rgba(163, 230, 53, 0.55)); }
+    .bicho-mosquita-1 { top: 108px; right: 11%; width: 26px; height: 22px; animation: vueloCurvoA 9.5s ease-in-out infinite; filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.45)); }
+    .bicho-mosquita-2 { top: 235px; left: 7%; width: 22px; height: 19px; animation: vueloCurvoB 11.2s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.42)); }
+    .bicho-mosquita-3 { top: 510px; right: 16%; width: 20px; height: 17px; animation: vueloCurvoA 10.4s ease-in-out infinite reverse; filter: drop-shadow(0 0 8px rgba(244, 114, 182, 0.4)); }
+    .bicho-luciernaga-1 { top: 410px; right: 6%; width: 24px; height: 20px; animation: vueloCurvoB 13s ease-in-out infinite; filter: drop-shadow(0 0 11px rgba(163, 230, 53, 0.55)); }
+    .bicho-luciernaga-2 { top: 150px; right: 34%; width: 21px; height: 18px; animation: vueloCurvoA 12.4s ease-in-out infinite; filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.5)); }
     .bicho-mariposa-1 { top: 165px; left: 22%; width: 30px; height: 24px; animation: vueloCurvoA 14.5s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(192, 132, 252, 0.45)); }
-    .bicho-mariposa-1 .alas { transform-origin: 15px 12px; animation: aleteoMariposa 1.1s ease-in-out infinite; }
+    .bicho-mariposa-1 .alas { transform-origin: 16px 13px; animation: aleteoMariposa 1.1s ease-in-out infinite; }
     .bicho-mariposa-2 { top: 340px; right: 24%; width: 26px; height: 22px; animation: vueloCurvoB 16s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(251, 113, 133, 0.45)); }
-    .bicho-mariposa-2 .alas { transform-origin: 13px 11px; animation: aleteoMariposa 0.95s ease-in-out infinite; }
+    .bicho-mariposa-2 .alas { transform-origin: 16px 13px; animation: aleteoMariposa 0.95s ease-in-out infinite; }
+    .bicho-mariposa-3 { top: 470px; left: 19%; width: 24px; height: 20px; animation: vueloCurvoA 15.2s ease-in-out infinite reverse; filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.45)); }
+    .bicho-mariposa-3 .alas { transform-origin: 16px 13px; animation: aleteoMariposa 1.05s ease-in-out infinite; }
     .bicho-libelula-1 { top: 290px; left: 15%; width: 34px; height: 20px; animation: vueloCurvoA 8.2s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(45, 212, 191, 0.45)); }
+    .bicho-libelula-2 { top: 195px; right: 18%; width: 30px; height: 18px; animation: vueloCurvoB 9.1s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(129, 140, 248, 0.45)); }
     .bicho-escarabajo-1 { bottom: 20px; left: 6%; width: 30px; height: 18px; animation: caminataBicho 14s linear infinite; filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.35)); }
     .bicho-escarabajo-2 { bottom: 22px; right: 10%; width: 26px; height: 16px; animation: caminataBicho 18s linear infinite reverse; filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.35)); }
+    .bicho-escarabajo-3 { bottom: 18px; left: 44%; width: 24px; height: 15px; animation: caminataBicho 21s linear infinite; filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.35)); }
 
     .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; position: relative; z-index: 3; }
     .topbar {
@@ -1679,13 +2108,19 @@ function formatearComparativaMensual(array $v): string {
       border-radius: 20px; margin-bottom: 22px;
     }
     .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .brand-mark {
-      width: 38px; height: 38px; border-radius: 12px;
-      background: linear-gradient(135deg, var(--dia-acento), var(--indigo));
-      color: #050a14; font-weight: 900; font-size: 0.98rem;
+    .brand-emblem {
+      width: 40px; height: 40px; border-radius: 13px;
+      background: linear-gradient(155deg, rgba(22, 36, 68, 0.96), rgba(9, 15, 30, 0.98));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.18);
       display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
     }
-    .brand-title { font-size: 1.24rem; font-weight: 800; letter-spacing: -0.01em; }
+    .brand-title {
+      font-size: 1.28rem; font-weight: 900; letter-spacing: -0.015em;
+      background: linear-gradient(90deg, #ffffff, #bae6fd, #f5d0fe);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
     .pill-creator {
       display: inline-flex; align-items: center; gap: 6px;
       background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.36);
@@ -1712,9 +2147,10 @@ function formatearComparativaMensual(array $v): string {
     @media (max-width: 880px) { .grid-main { grid-template-columns: 1fr; } }
 
     .card {
-      background: var(--surface);
+      background: linear-gradient(170deg, rgba(17, 29, 54, 0.96), rgba(10, 17, 33, 0.97));
       border: 1px solid var(--border);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4);
+      border-top: 2px solid rgba(148, 186, 240, 0.34);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
       border-radius: 22px;
       padding: 22px;
       position: relative;
@@ -1724,19 +2160,19 @@ function formatearComparativaMensual(array $v): string {
 
     .card.tema-triqui {
       border-top: 3px solid var(--cyan);
-      background-image: radial-gradient(circle at top right, rgba(56, 189, 248, 0.12), transparent 44%);
+      background-image: radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 46%);
     }
     .card.tema-ahorcado {
       border-top: 3px solid var(--amber);
-      background-image: radial-gradient(circle at top right, rgba(245, 158, 11, 0.12), transparent 44%);
+      background-image: radial-gradient(circle at top right, rgba(245, 158, 11, 0.14), transparent 46%);
     }
     .card.tema-ppt {
       border-top: 3px solid var(--violet);
-      background-image: radial-gradient(circle at top right, rgba(168, 85, 247, 0.13), transparent 44%);
+      background-image: radial-gradient(circle at top right, rgba(168, 85, 247, 0.15), transparent 46%);
     }
     .card.tema-dados {
       border-top: 3px solid var(--emerald);
-      background-image: radial-gradient(circle at top right, rgba(34, 197, 94, 0.12), transparent 44%);
+      background-image: radial-gradient(circle at top right, rgba(34, 197, 94, 0.14), transparent 46%);
     }
 
     .card-header {
@@ -1744,21 +2180,22 @@ function formatearComparativaMensual(array $v): string {
       margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
     }
     .subpanel {
-      background: rgba(9, 16, 32, 0.78);
-      border: 1px solid var(--border);
+      background: linear-gradient(155deg, rgba(12, 22, 43, 0.90), rgba(8, 14, 28, 0.94));
+      border: 1px solid rgba(146, 182, 235, 0.25);
+      border-left: 3px solid var(--dia-acento);
       border-radius: 16px;
-      padding: 15px;
+      padding: 15px 16px;
     }
     .subpanel + .subpanel { margin-top: 12px; }
 
     .promo-box {
       margin-top: 18px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(168, 85, 247, 0.12), rgba(245, 158, 11, 0.14));
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.13), rgba(245, 158, 11, 0.14));
       border: 1px solid rgba(56, 189, 248, 0.44);
       border-left: 4px solid var(--dia-acento);
       border-radius: 18px;
       padding: 17px 19px;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28);
     }
     .promo-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 6px; }
     .ad-tag {
@@ -1767,10 +2204,9 @@ function formatearComparativaMensual(array $v): string {
       border-radius: 999px; padding: 3px 10px; margin-bottom: 6px;
     }
 
-    /* Vitrina multimedia mejorada */
     .vitrina-card {
       margin-top: 20px;
-      background: linear-gradient(165deg, rgba(16, 26, 48, 0.96), rgba(9, 15, 29, 0.98));
+      background: linear-gradient(165deg, rgba(17, 28, 52, 0.97), rgba(9, 15, 29, 0.98));
       border: 1px solid rgba(129, 140, 248, 0.36);
       border-top: 3px solid var(--dia-acento);
       border-radius: 24px;
@@ -1800,8 +2236,8 @@ function formatearComparativaMensual(array $v): string {
     }
     .ad-showcase-card:hover { transform: translateY(-2px); border-color: var(--dia-acento); }
     .ad-pedestal {
-      background: rgba(6, 10, 20, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(6, 10, 20, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.07);
       border-radius: 13px;
       padding: 10px;
       min-height: 250px;
@@ -1828,7 +2264,6 @@ function formatearComparativaMensual(array $v): string {
       color: #e0e7ff; border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: 0.7rem;
     }
 
-    /* Lightbox */
     .lightbox {
       position: fixed; inset: 0; background: rgba(3, 6, 14, 0.88); z-index: 120;
       display: none; align-items: center; justify-content: center; padding: 20px;
@@ -1850,21 +2285,28 @@ function formatearComparativaMensual(array $v): string {
 
     .juegos-pizarra { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
     @media (max-width: 600px) { .juegos-pizarra { grid-template-columns: 1fr; } }
-    .juego-chip-card { background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 13px; }
+    .juego-chip-card {
+      background: linear-gradient(155deg, rgba(26, 43, 78, 0.95), rgba(15, 25, 46, 0.96));
+      border: 1px solid rgba(146, 182, 235, 0.24); border-radius: 14px; padding: 12px 14px;
+    }
     .juego-chip-card.c-triqui { border-left: 3px solid var(--cyan); }
     .juego-chip-card.c-ahorcado { border-left: 3px solid var(--amber); }
     .juego-chip-card.c-ppt { border-left: 3px solid var(--violet); }
     .juego-chip-card.c-dados { border-left: 3px solid var(--emerald); }
-    .juego-chip-card strong { display: block; font-size: 0.9rem; margin-bottom: 2px; }
+    .juego-chip-card strong { display: block; font-size: 0.92rem; margin-bottom: 2px; }
     .juego-chip-card span { font-size: 0.8rem; color: var(--muted); }
     .sello-ritmo {
-      display: inline-block; margin-top: 6px; font-size: 0.7rem; font-weight: 800;
-      padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: #e2e8f0;
+      display: inline-block; margin-top: 7px; font-size: 0.7rem; font-weight: 800;
+      padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #f1f5f9;
     }
 
     h1, h2, h3 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; letter-spacing: -0.01em; }
-    h2 { font-size: 1.08rem; letter-spacing: -0.01em; }
+    h2 { font-size: 1.08rem; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+    h2::before {
+      content: ""; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--dia-acento); display: inline-block; flex-shrink: 0;
+    }
     .muted { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .input, select {
@@ -1900,12 +2342,14 @@ function formatearComparativaMensual(array $v): string {
       animation: popIn 0.2s ease;
     }
     .aviso-turno {
-      background: rgba(56, 189, 248, 0.09); border: 1px solid var(--border);
-      border-radius: 12px; padding: 9px 13px; margin-bottom: 12px; font-size: 0.88rem; color: #dbeafe;
+      background: rgba(56, 189, 248, 0.11); border: 1px solid rgba(125, 211, 252, 0.30);
+      border-left: 3px solid var(--cyan);
+      border-radius: 12px; padding: 11px 14px; margin-bottom: 12px; font-size: 0.88rem; color: #e0f2fe;
     }
     .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
     .score-box {
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 15px; padding: 12px; text-align: center;
+      background: linear-gradient(160deg, rgba(27, 44, 79, 0.96), rgba(15, 25, 46, 0.96));
+      border: 1px solid var(--border); border-radius: 16px; padding: 12px; text-align: center;
     }
     .score-box.j1 { border-top: 3px solid var(--cyan); }
     .score-box.j2 { border-top: 3px solid var(--rose); }
@@ -1915,7 +2359,8 @@ function formatearComparativaMensual(array $v): string {
 
     .roles-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
     .rol-card {
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px;
+      background: linear-gradient(155deg, rgba(25, 41, 74, 0.95), rgba(15, 25, 45, 0.96));
+      border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px;
     }
     .rol-card.activo { border-color: var(--cyan); }
     .rol-card.turno-ahora {
@@ -1924,28 +2369,15 @@ function formatearComparativaMensual(array $v): string {
       animation: pulsoSuave 2.2s infinite;
     }
 
-    /* Relojes 2 min Modo Infinito */
-    .relojes-infinito {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 12px;
-    }
+    .relojes-infinito { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 12px; }
     .reloj-bando {
-      background: rgba(8, 15, 30, 0.92);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px 14px;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(8, 15, 30, 0.92); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .reloj-bando.corriendo {
-      border-color: var(--amber);
-      background: rgba(245, 158, 11, 0.12);
-    }
-    .reloj-bando.peligro {
-      border-color: var(--danger);
-      background: rgba(239, 68, 68, 0.15);
-    }
+    .reloj-bando.corriendo { border-color: var(--amber); background: rgba(245, 158, 11, 0.12); }
+    .reloj-bando.peligro { border-color: var(--danger); background: rgba(239, 68, 68, 0.15); }
     .reloj-tiempo { font-size: 1.18rem; font-weight: 900; letter-spacing: 0.04em; }
 
-    /* Triqui */
     .triqui-grid {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px;
       max-width: 374px; margin: 16px auto; padding: 14px;
@@ -1963,13 +2395,8 @@ function formatearComparativaMensual(array $v): string {
     .celda-t:disabled { cursor: default; }
     .celda-t.ficha-x { color: var(--cyan); text-shadow: 0 0 14px rgba(56, 189, 248, 0.35); animation: popIn 0.18s ease; }
     .celda-t.ficha-o { color: var(--rose); text-shadow: 0 0 14px rgba(251, 113, 133, 0.35); animation: popIn 0.18s ease; }
-    .celda-t.ganadora {
-      border-color: var(--emerald);
-      background: rgba(34, 197, 94, 0.22);
-      box-shadow: 0 0 16px rgba(34, 197, 94, 0.28);
-    }
+    .celda-t.ganadora { border-color: var(--emerald); background: rgba(34, 197, 94, 0.22); box-shadow: 0 0 16px rgba(34, 197, 94, 0.28); }
 
-    /* Ahorcado */
     .ahorcado-stage {
       display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
       background: linear-gradient(155deg, rgba(42, 29, 12, 0.78), rgba(16, 25, 44, 0.94));
@@ -1981,9 +2408,7 @@ function formatearComparativaMensual(array $v): string {
     }
     .ahorcado-body-part { stroke: var(--rose); stroke-width: 3.5; stroke-linecap: round; fill: none; display: none; }
     .ahorcado-body-part.visible { display: inline; animation: popIn 0.2s ease; }
-    .amenaza-barra {
-      display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 4px;
-    }
+    .amenaza-barra { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 4px; }
     .amenaza-seg { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.10); }
     .amenaza-seg.activa-leve { background: var(--amber); }
     .amenaza-seg.activa-alta { background: var(--danger); }
@@ -2004,7 +2429,6 @@ function formatearComparativaMensual(array $v): string {
     .btn-letra.fallo { border-color: var(--rose); color: #fda4af; background: rgba(251, 113, 133, 0.16); }
     .btn-letra:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    /* PPT */
     .ppt-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
     .btn-ppt {
       padding: 18px 10px; border-radius: 16px; border: 1px solid rgba(168, 85, 247, 0.36);
@@ -2015,7 +2439,6 @@ function formatearComparativaMensual(array $v): string {
     .btn-ppt:hover:not(:disabled) { border-color: var(--violet); transform: translateY(-2px); }
     .btn-ppt:disabled { opacity: 0.42; cursor: not-allowed; }
 
-    /* Dados */
     .dados-arena { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
     @media (max-width: 600px) { .dados-arena { grid-template-columns: 1fr; } }
     .dado-panel {
@@ -2037,22 +2460,23 @@ function formatearComparativaMensual(array $v): string {
     .pip.off { opacity: 0; }
 
     .apuesta-placa {
-      background: rgba(245, 158, 11, 0.10);
-      border: 1px dashed rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.11);
+      border: 1px dashed rgba(245, 158, 11, 0.58);
       border-radius: 14px; padding: 10px 13px; color: #fde68a; font-weight: 700;
     }
 
     .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .rank-item, .hist-item {
-      background: var(--surface-tile); border: 1px solid var(--border); border-radius: 12px;
-      padding: 9px 12px; font-size: 0.88rem; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: linear-gradient(155deg, rgba(25, 41, 74, 0.94), rgba(14, 24, 44, 0.96));
+      border: 1px solid rgba(146, 182, 235, 0.22); border-radius: 12px;
+      padding: 10px 13px; font-size: 0.88rem; display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
-    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.62); background: rgba(250, 204, 21, 0.10); }
-    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.52); background: rgba(203, 213, 225, 0.08); }
-    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.55); background: rgba(217, 119, 6, 0.09); }
+    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.65); background: linear-gradient(155deg, rgba(66, 52, 16, 0.55), rgba(20, 30, 52, 0.95)); }
+    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.55); background: linear-gradient(155deg, rgba(51, 65, 85, 0.50), rgba(20, 30, 52, 0.95)); }
+    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.58); background: linear-gradient(155deg, rgba(69, 36, 14, 0.50), rgba(20, 30, 52, 0.95)); }
     .badge-juego {
-      font-size: 0.7rem; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
-      background: rgba(56, 189, 248, 0.16); color: #bae6fd; flex-shrink: 0;
+      font-size: 0.7rem; font-weight: 800; text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.30); color: #bae6fd; flex-shrink: 0;
     }
 
     .toast {
@@ -2063,9 +2487,37 @@ function formatearComparativaMensual(array $v): string {
     .toast.show { opacity: 1; }
   </style>
 </head>
-<body>
+<body class="<?= htmlspecialchars($climaClase, ENT_QUOTES, 'UTF-8') ?>">
+<div class="clima-capa" aria-hidden="true">
+  <?php for ($g = 0; $g < 18; $g++): ?>
+    <?php
+    $leftG = ($g * 6) % 98;
+    $durG = number_format(0.95 + (($g * 17) % 65) / 100, 2, '.', '');
+    $delayG = number_format((($g * 29) % 120) / 100, 2, '.', '');
+    ?>
+    <span class="gota" style="left:<?= $leftG ?>%;--dur:<?= $durG ?>s;--delay:-<?= $delayG ?>s;"></span>
+  <?php endfor; ?>
+
+  <?php
+  $coloresFlores = ['#f472b6', '#fbbf24', '#c084fc', '#38bdf8', '#fb7185', '#4ade80'];
+  for ($f = 0; $f < 12; $f++):
+      $leftF = ($f * 8 + 3) % 95;
+      $durF = 7.5 + (($f * 13) % 60) / 10;
+      $delayF = (($f * 19) % 80) / 10;
+      $colorF = $coloresFlores[$f % count($coloresFlores)];
+  ?>
+    <svg class="flor-petalo" style="left:<?= $leftF ?>%;--dur:<?= $durF ?>s;--delay:-<?= $delayF ?>s;" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="6" r="4.2" fill="<?= $colorF ?>" fill-opacity="0.82" />
+      <circle cx="17.5" cy="10.5" r="4.2" fill="<?= $colorF ?>" fill-opacity="0.76" />
+      <circle cx="15.4" cy="17.2" r="4.2" fill="<?= $colorF ?>" fill-opacity="0.82" />
+      <circle cx="8.6" cy="17.2" r="4.2" fill="<?= $colorF ?>" fill-opacity="0.76" />
+      <circle cx="6.5" cy="10.5" r="4.2" fill="<?= $colorF ?>" fill-opacity="0.82" />
+      <circle cx="12" cy="12" r="2.6" fill="#fef08a" />
+    </svg>
+  <?php endfor; ?>
+</div>
+
 <div class="bichos-capa" aria-hidden="true">
-  <!-- Mosquita 1 (cerca) -->
   <svg class="bicho-item bicho-capa-cerca bicho-mosquita-1" viewBox="0 0 28 24" fill="none">
     <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(224,242,254,0.46)" />
     <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(224,242,254,0.46)" />
@@ -2074,7 +2526,6 @@ function formatearComparativaMensual(array $v): string {
     <circle cx="7.6" cy="12.8" r="0.8" fill="#ffffff" />
     <path d="M12 18L10 22M15 18L17 22M7 15L4 18" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round" />
   </svg>
-  <!-- Mosquita 2 (media) -->
   <svg class="bicho-item bicho-capa-media bicho-mosquita-2" viewBox="0 0 28 24" fill="none">
     <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(186,230,253,0.42)" />
     <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(186,230,253,0.42)" />
@@ -2082,7 +2533,12 @@ function formatearComparativaMensual(array $v): string {
     <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
     <path d="M12 18L10 22M15 18L17 22" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round" />
   </svg>
-  <!-- Luciérnaga (cerca) -->
+  <svg class="bicho-item bicho-capa-fondo bicho-mosquita-3" viewBox="0 0 28 24" fill="none">
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(251,207,232,0.42)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(251,207,232,0.42)" />
+    <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#f472b6" />
+    <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
+  </svg>
   <svg class="bicho-item bicho-capa-cerca bicho-luciernaga-1" viewBox="0 0 28 24" fill="none">
     <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(236,252,203,0.42)" />
     <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(236,252,203,0.42)" />
@@ -2090,7 +2546,12 @@ function formatearComparativaMensual(array $v): string {
     <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#a3e635" />
     <circle cx="8" cy="13.5" r="2.2" fill="#0f172a" />
   </svg>
-  <!-- Mariposa 1 (media) -->
+  <svg class="bicho-item bicho-capa-media bicho-luciernaga-2" viewBox="0 0 28 24" fill="none">
+    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(254,249,195,0.42)" />
+    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(254,249,195,0.42)" />
+    <ellipse cx="13" cy="14" rx="6" ry="4" fill="#334155" />
+    <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#facc15" />
+  </svg>
   <svg class="bicho-item bicho-capa-media bicho-mariposa-1" viewBox="0 0 32 26" fill="none">
     <g class="alas">
       <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#c084fc" />
@@ -2100,7 +2561,6 @@ function formatearComparativaMensual(array $v): string {
     </g>
     <rect x="15" y="7" width="2" height="13" rx="1" fill="#f8fafc" />
   </svg>
-  <!-- Mariposa 2 (fondo) -->
   <svg class="bicho-item bicho-capa-fondo bicho-mariposa-2" viewBox="0 0 32 26" fill="none">
     <g class="alas">
       <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#fb7185" />
@@ -2110,33 +2570,63 @@ function formatearComparativaMensual(array $v): string {
     </g>
     <rect x="15" y="7" width="2" height="13" rx="1" fill="#f8fafc" />
   </svg>
-  <!-- Libélula (media) -->
+  <svg class="bicho-item bicho-capa-media bicho-mariposa-3" viewBox="0 0 32 26" fill="none">
+    <g class="alas">
+      <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#34d399" />
+      <path d="M16 13C21 4 29 5 27 12C26 16 20 15 16 13Z" fill="#10b981" />
+      <path d="M16 14C12 15 8 20 11 22C14 23 15 18 16 14Z" fill="#6ee7b7" />
+      <path d="M16 14C20 15 24 20 21 22C18 23 17 18 16 14Z" fill="#34d399" />
+    </g>
+    <rect x="15" y="7" width="2" height="13" rx="1" fill="#f8fafc" />
+  </svg>
   <svg class="bicho-item bicho-capa-media bicho-libelula-1" viewBox="0 0 36 22" fill="none">
     <ellipse cx="14" cy="7" rx="8" ry="2.2" transform="rotate(-12 14 7)" fill="rgba(153,246,228,0.45)" />
     <ellipse cx="14" cy="14" rx="8" ry="2.2" transform="rotate(12 14 14)" fill="rgba(153,246,228,0.45)" />
     <path d="M8 11L31 11" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round" />
     <circle cx="8" cy="11" r="3.4" fill="#0f766e" />
   </svg>
-  <!-- Escarabajo 1 (suelo) -->
+  <svg class="bicho-item bicho-capa-fondo bicho-libelula-2" viewBox="0 0 36 22" fill="none">
+    <ellipse cx="14" cy="7" rx="8" ry="2.2" transform="rotate(-12 14 7)" fill="rgba(199,210,254,0.45)" />
+    <ellipse cx="14" cy="14" rx="8" ry="2.2" transform="rotate(12 14 14)" fill="rgba(199,210,254,0.45)" />
+    <path d="M8 11L31 11" stroke="#818cf8" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="8" cy="11" r="3.2" fill="#3730a3" />
+  </svg>
   <svg class="bicho-item bicho-capa-cerca bicho-escarabajo-1" viewBox="0 0 32 20" fill="none">
     <ellipse cx="17" cy="12" rx="8.5" ry="5.2" fill="#38bdf8" />
     <line x1="17" y1="7" x2="17" y2="17" stroke="#082f49" stroke-width="1.4" />
     <circle cx="8" cy="12" r="3.4" fill="#0f172a" />
     <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#bae6fd" stroke-width="1.3" stroke-linecap="round" />
   </svg>
-  <!-- Escarabajo 2 (suelo) -->
   <svg class="bicho-item bicho-capa-media bicho-escarabajo-2" viewBox="0 0 32 20" fill="none">
     <ellipse cx="17" cy="12" rx="8.5" ry="5.2" fill="#f59e0b" />
     <line x1="17" y1="7" x2="17" y2="17" stroke="#451a03" stroke-width="1.4" />
     <circle cx="8" cy="12" r="3.4" fill="#0f172a" />
     <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#fde68a" stroke-width="1.3" stroke-linecap="round" />
   </svg>
+  <svg class="bicho-item bicho-capa-fondo bicho-escarabajo-3" viewBox="0 0 32 20" fill="none">
+    <ellipse cx="17" cy="12" rx="8.5" ry="5.2" fill="#22c55e" />
+    <line x1="17" y1="7" x2="17" y2="17" stroke="#052e16" stroke-width="1.4" />
+    <circle cx="8" cy="12" r="3.4" fill="#0f172a" />
+    <path d="M12 16L10 19.5M17 17L17 20M22 16L24 19.5M6 10L3 7.5" stroke="#bbf7d0" stroke-width="1.3" stroke-linecap="round" />
+  </svg>
 </div>
 
 <div class="wrap">
   <header class="topbar">
     <div class="brand-group">
-      <span class="brand-mark">AM</span>
+      <span class="brand-emblem" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
+          <defs>
+            <linearGradient id="logoArena" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="55%" stop-color="#ec4899" />
+              <stop offset="100%" stop-color="#facc15" />
+            </linearGradient>
+          </defs>
+          <polygon points="16,3 19.5,12.5 29,16 19.5,19.5 16,29 12.5,19.5 3,16 12.5,12.5" fill="url(#logoArena)" />
+          <circle cx="16" cy="16" r="3" fill="#080e1c" />
+        </svg>
+      </span>
       <span class="brand-title">Arena Multijugador</span>
       <span class="pill-creator">Creador: Stiven Cano</span>
       <?php if ($mostrarInicio || !$salaActual): ?>
@@ -2149,10 +2639,10 @@ function formatearComparativaMensual(array $v): string {
     </div>
     <div class="row">
       <input id="inputApodo" class="input" type="text" maxlength="20" placeholder="Tu apodo" style="width:155px;" onkeydown="if(event.key==='Enter'){event.preventDefault();aplicarApodo();}" />
-      <select id="selectMovBichos" class="input" title="Movimiento de criaturas" onchange="aplicarPreferenciasVisuales()" style="padding:9px 11px;font-size:0.82rem;">
-        <option value="normal">Bichos: Normal</option>
-        <option value="suave">Bichos: Suave</option>
-        <option value="apagado">Bichos: Off</option>
+      <select id="selectMovBichos" class="input" title="Movimiento de criaturas y clima" onchange="aplicarPreferenciasVisuales()" style="padding:9px 11px;font-size:0.82rem;">
+        <option value="normal">Ambiente: Normal</option>
+        <option value="suave">Ambiente: Suave</option>
+        <option value="apagado">Ambiente: Off</option>
       </select>
       <button type="button" id="btnContraste" class="btn btn-sec" style="padding:9px 11px;font-size:0.82rem;" onclick="alternarContraste()">Contraste</button>
       <?php if ($salaActual): ?>
@@ -2174,7 +2664,7 @@ function formatearComparativaMensual(array $v): string {
         <div class="card-header">
           <div>
             <h1 style="margin-bottom:4px;">Crear o entrar a una sala</h1>
-            <p class="muted" style="margin:0;">Elige juego y modo para abrir una partida o entra directo con un código.</p>
+            <p class="muted" style="margin:0;">Juega con amigos o reta a la IA con salida alternada en todos los juegos.</p>
           </div>
         </div>
 
@@ -2259,18 +2749,18 @@ function formatearComparativaMensual(array $v): string {
             </div>
             <div class="juego-chip-card c-ahorcado">
               <strong>Ahorcado · Ámbar</strong>
-              <span>Palabra secreta, pista y 6 intentos.</span>
-              <span class="sello-ritmo">Deducción</span>
+              <span>Reto humano o con IA abriendo palabra.</span>
+              <span class="sello-ritmo">Deducción · IA</span>
             </div>
             <div class="juego-chip-card c-ppt">
               <strong>PPT · Violeta</strong>
-              <span>Duelo por rondas con rol protegido.</span>
-              <span class="sello-ritmo">Duelo directo</span>
+              <span>Duelo por rondas vs jugador o rival IA.</span>
+              <span class="sello-ritmo">Duelo directo · IA</span>
             </div>
             <div class="juego-chip-card c-dados">
               <strong>Dados · Esmeralda</strong>
-              <span>Dos dados por turno al mayor total.</span>
-              <span class="sello-ritmo">Fortuna · Dobles</span>
+              <span>Dos dados con salida alternada vs IA o 2P.</span>
+              <span class="sello-ritmo">Fortuna · IA</span>
             </div>
           </div>
         </div>
@@ -2379,6 +2869,7 @@ function formatearComparativaMensual(array $v): string {
             <input id="inputPistaAh" type="text" class="input" placeholder="Pista (opcional)" style="flex:1;min-width:140px;" onkeydown="if(event.key==='Enter'){event.preventDefault();definirPalabraAh();}" />
             <button type="button" class="btn btn-amber" onclick="definirPalabraAh()">Proponer palabra</button>
             <button type="button" class="btn btn-ok" onclick="enviarAccion('ahorcado_aleatoria', {})">Aleatoria</button>
+            <button type="button" class="btn btn-primary" onclick="enviarAccion('ahorcado_ia_inicia', {})">IA propone palabra</button>
           </div>
 
           <div class="ahorcado-stage">
@@ -2426,9 +2917,12 @@ function formatearComparativaMensual(array $v): string {
             <button type="button" id="btnPptPapel" class="btn-ppt" onclick="elegirPpt('papel')">📄 Papel</button>
             <button type="button" id="btnPptTijera" class="btn-ppt" onclick="elegirPpt('tijera')">✂️ Tijera</button>
           </div>
-          <div class="row">
-            <button type="button" class="btn btn-violet" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda</button>
-            <button type="button" class="btn btn-danger" onclick="enviarAccion('ppt_limpiar', {})">Liberar J1/J2</button>
+          <div class="row" style="justify-content:space-between;">
+            <button type="button" id="btnToggleIaPpt" class="btn btn-primary" onclick="enviarAccion('ppt_toggle_ia', {})">Rival IA: Off</button>
+            <div class="row">
+              <button type="button" class="btn btn-violet" onclick="enviarAccion('ppt_siguiente_ronda', {})">Siguiente ronda</button>
+              <button type="button" class="btn btn-danger" onclick="enviarAccion('ppt_limpiar', {})">Liberar J1/J2</button>
+            </div>
           </div>
         </div>
 
@@ -2453,7 +2947,10 @@ function formatearComparativaMensual(array $v): string {
             </div>
           </div>
           <div class="row" style="justify-content:space-between;">
-            <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="enviarAccion('dados_tirar', {})">🎲 Tirar mis 2 dados</button>
+            <div class="row">
+              <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="enviarAccion('dados_tirar', {})">🎲 Tirar mis 2 dados</button>
+              <button type="button" id="btnToggleIaDados" class="btn btn-primary" onclick="enviarAccion('dados_toggle_ia', {})">Rival IA: Off</button>
+            </div>
             <div class="row">
               <button type="button" class="btn btn-primary" onclick="enviarAccion('dados_siguiente_ronda', {})">Siguiente ronda</button>
               <button type="button" class="btn btn-danger" onclick="enviarAccion('dados_limpiar', {})">Liberar J1/J2</button>
@@ -2921,19 +3418,27 @@ function formatearComparativaMensual(array $v): string {
         }
       } else if (juego === 'ppt') {
         if (ppt.resultado) {
-          txtTurno = 'Ronda resuelta. Pulsa "Siguiente ronda" para jugar de nuevo.';
+          txtTurno = 'Ronda resuelta. Pulsa "Siguiente ronda" para rotar salida y jugar de nuevo.';
+        } else if (ppt.ia_activa) {
+          txtTurno = ppt.j2_eligio
+            ? 'Rival IA activo: la IA ya abrió esta ronda. Elige tu jugada para resolver.'
+            : 'Rival IA activo: elige Piedra, Papel o Tijera; la IA responderá al instante.';
         } else if (ppt.mi_rol === 'J1' && ppt.j1_eligio) {
           txtTurno = 'Ya enviaste tu jugada como J1. Espera la elección de J2.';
         } else if (ppt.mi_rol === 'J2' && ppt.j2_eligio) {
           txtTurno = 'Ya enviaste tu jugada como J2. Espera la elección de J1.';
         } else {
-          txtTurno = 'Elige Piedra, Papel o Tijera. Cada jugador solo puede elegir su propio lado.';
+          txtTurno = 'Elige Piedra, Papel o Tijera o activa "Rival IA".';
         }
       } else if (juego === 'dados') {
         const t1v = Number(dd.tirada1 || 0);
         const t2v = Number(dd.tirada2 || 0);
         if (dd.resultado) {
-          txtTurno = 'Ronda finalizada. Pulsa "Siguiente ronda" para volver a lanzar.';
+          txtTurno = 'Ronda finalizada. Pulsa "Siguiente ronda" para alternar salida y lanzar.';
+        } else if (dd.ia_activa) {
+          txtTurno = (dd.turno === 'J2' && t1v > 0 && t2v === 0)
+            ? 'Rival IA activo: la IA ya tiró primero en esta ronda. ¡Toca lanzar tus 2 dados!'
+            : 'Rival IA activo: pulsa "Tirar mis 2 dados" para jugar contra la IA.';
         } else if (dd.mi_rol && dd.mi_rol === dd.turno) {
           txtTurno = `Es tu turno (${dd.mi_rol}) para tirar tus 2 dados.`;
         } else if (dd.mi_rol && dd.mi_rol !== dd.turno) {
@@ -2942,7 +3447,7 @@ function formatearComparativaMensual(array $v): string {
           txtTurno = `Turno de ${dd.turno} para lanzar sus 2 dados.`;
         }
       } else {
-        txtTurno = 'Propón una palabra o elige una aleatoria. Quien propone no adivina en esa ronda.';
+        txtTurno = 'Propón una palabra, usa "Aleatoria" o deja que "IA propone palabra" abra la ronda.';
       }
       avisoTurno.textContent = txtTurno;
     }
@@ -3005,7 +3510,7 @@ function formatearComparativaMensual(array $v): string {
     const disp = Array.isArray(ah.display) ? ah.display : [];
     document.getElementById('slotsAhorcado').innerHTML = disp.length
       ? disp.map((ch) => ch === ' ' ? '<span style="width:14px;"></span>' : `<span class="slot-let">${escapeHtml(ch)}</span>`).join('')
-      : '<span class="muted">Propón una palabra o genera una aleatoria para empezar.</span>';
+      : '<span class="muted">Propón una palabra, usa "Aleatoria" o "IA propone palabra".</span>';
 
     const usadas = new Set(Array.isArray(ah.letras) ? ah.letras : []);
     const palabraSecretaConocida = (ah.palabra || '').toUpperCase();
@@ -3028,6 +3533,12 @@ function formatearComparativaMensual(array $v): string {
     document.getElementById('estPpt2').textContent = ppt.resultado
       ? `Eligió: ${ppt.j2_jugada || '—'} · Pts: ${Number(ppt.p2 || 0)}`
       : (ppt.j2_eligio ? 'Elección lista · Esperando al rival...' : 'Esperando...');
+
+    const btnTogglePpt = document.getElementById('btnToggleIaPpt');
+    if (btnTogglePpt) {
+      btnTogglePpt.textContent = ppt.ia_activa ? 'Rival IA: On' : 'Rival IA: Off';
+      btnTogglePpt.className = 'btn ' + (ppt.ia_activa ? 'btn-ok' : 'btn-primary');
+    }
 
     const yaElegiPpt = Boolean(ppt.resultado)
       || (ppt.mi_rol === 'J1' && ppt.j1_eligio)
@@ -3057,18 +3568,24 @@ function formatearComparativaMensual(array $v): string {
     document.getElementById('rolDados1').className = 'dado-panel' + (!dd.resultado && dd.turno === 'J1' && t1Val === 0 ? ' turno-ahora' : '');
     document.getElementById('rolDados2').className = 'dado-panel' + (!dd.resultado && dd.turno === 'J2' && t2Val === 0 ? ' turno-ahora' : '');
 
+    const btnToggleDados = document.getElementById('btnToggleIaDados');
+    if (btnToggleDados) {
+      btnToggleDados.textContent = dd.ia_activa ? 'Rival IA: On' : 'Rival IA: Off';
+      btnToggleDados.className = 'btn ' + (dd.ia_activa ? 'btn-ok' : 'btn-primary');
+    }
+
     const btnTirar = document.getElementById('btnTirarDados');
     if (btnTirar) {
-      const noEsMiTurnoDados = Boolean(dd.mi_rol) && dd.mi_rol !== dd.turno;
-      const yaTiroMiRol = (dd.mi_rol === 'J1' && t1Val > 0) || (dd.mi_rol === 'J2' && t2Val > 0);
+      const noEsMiTurnoDados = !dd.ia_activa && Boolean(dd.mi_rol) && dd.mi_rol !== dd.turno;
+      const yaTiroMiRol = !dd.ia_activa && ((dd.mi_rol === 'J1' && t1Val > 0) || (dd.mi_rol === 'J2' && t2Val > 0));
       btnTirar.disabled = Boolean(dd.resultado) || noEsMiTurnoDados || yaTiroMiRol || (t1Val > 0 && t2Val > 0);
     }
 
     const reglasBox = document.getElementById('reglasBox');
     if (reglasBox) {
-      if (juego === 'ahorcado') reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Quien propone la palabra no puede adivinarla en esa ronda.</p>`;
-      else if (juego === 'ppt') reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Piedra vence a Tijera, Tijera a Papel y Papel a Piedra. Cada jugador juega su propio lado.</p>`;
-      else if (juego === 'dados') reglasBox.innerHTML = `<p class="muted"><strong>Dados Duelo (+${PTS_DADOS} pts):</strong> Cada jugador tira 2 dados por turno y suma su total; el mayor puntaje gana la ronda.</p>`;
+      if (juego === 'ahorcado') reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Puedes proponer palabra, pedir aleatoria o dejar que la IA abra con palabra.</p>`;
+      else if (juego === 'ppt') reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Piedra vence a Tijera, Tijera a Papel y Papel a Piedra. Soporta 2 jugadores o Rival IA con salida alternada.</p>`;
+      else if (juego === 'dados') reglasBox.innerHTML = `<p class="muted"><strong>Dados Duelo (+${PTS_DADOS} pts):</strong> Cada jugador tira 2 dados por turno y suma su total; soporta 2 jugadores o Rival IA con salida alternada.</p>`;
       else reglasBox.innerHTML = `<p class="muted"><strong>${escapeHtml(NOMBRES_MODO[modo] || 'Modo')}:</strong> ${escapeHtml(REGLAS_MODO[modo] || '')}</p>`;
     }
 
