@@ -1,15 +1,23 @@
 {
-  "directorio": [],
-  "promociones": [
-    {
-      "insignia": "Dracorith",
-      "subtitulo": "",
-      "titulo": "Dracorith",
-      "texto": "",
-      "imagen": "ads/DR.jpg",
-      "video": "",
-      "boton": "",
-      "url": ""
-    }
-  ]
+  "patrocinio": {
+    "activo": false,
+    "nombre": "",
+    "direccion": "",
+    "telefono": ""
+  },
+  "multimedia": {
+    "activo": true,
+    "imagenes": [
+      {
+        "url": "ads/DR.jpg",
+        "alt": ""
+      }
+    ],
+    "videos": [
+      {
+        "url": "",
+        "titulo": ""
+      }
+    ]
+  }
 }

@@ -2365,8 +2365,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
       gap: 12px;
     }
     .promo-item {
-      background: rgba(9, 16, 32, 0.78);
-      border: 1px solid rgba(245, 158, 11, 0.24);
+      background: rgba(9, 16, 32, 0.82);
+      border: 1px solid rgba(245, 158, 11, 0.26);
       border-radius: 15px;
       padding: 13px;
     }
@@ -2403,6 +2403,12 @@ $top10Semanal = obtenerTop10Semana($pdo);
       object-fit: cover;
       border-radius: 12px;
       border: 1px solid rgba(245, 158, 11, 0.38);
+      cursor: zoom-in;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .promo-img:hover {
+      transform: scale(1.02);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
     }
     .promo-vid {
       max-width: 280px;
@@ -2411,6 +2417,56 @@ $top10Semanal = obtenerTop10Semana($pdo);
       border-radius: 12px;
       border: 1px solid rgba(168, 85, 247, 0.42);
       background: #050811;
+    }
+
+    .lightbox-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 18, 0.88);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 200;
+    }
+    .lightbox-overlay.abierto { display: flex; }
+    .lightbox-caja {
+      position: relative;
+      max-width: min(92vw, 860px);
+      max-height: 88vh;
+      background: rgba(12, 20, 38, 0.96);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .lightbox-img {
+      max-width: 100%;
+      max-height: 76vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 12px;
+      display: block;
+    }
+    .lightbox-cerrar {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.92);
+      color: #ffffff;
+      font-size: 1.1rem;
+      font-weight: 800;
+      cursor: pointer;
     }
 
     .juegos-pizarra { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -2669,30 +2725,88 @@ $top10Semanal = obtenerTop10Semana($pdo);
       font-weight: 700;
     }
 
-    .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-    .rank-item, .hist-item {
-      background: linear-gradient(155deg, rgba(25, 41, 74, 0.94), rgba(14, 24, 44, 0.96));
-      border: 1px solid rgba(146, 182, 235, 0.24);
-      border-radius: 13px;
-      padding: 10px 13px;
-      font-size: 0.88rem;
+    /* Ranking Semanal e Historial estilizados */
+    .rank-list, .hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+    .rank-item {
+      background: linear-gradient(135deg, rgba(30, 48, 86, 0.94), rgba(13, 22, 42, 0.98));
+      border: 1px solid rgba(125, 211, 252, 0.26);
+      border-left: 4px solid var(--acento-tema);
+      border-radius: 14px;
+      padding: 11px 14px;
+      font-size: 0.9rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+      transition: transform 0.14s ease, border-color 0.14s ease;
     }
-    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.68); background: linear-gradient(155deg, rgba(66, 52, 16, 0.58), rgba(20, 30, 52, 0.95)); }
-    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.58); background: linear-gradient(155deg, rgba(51, 65, 85, 0.52), rgba(20, 30, 52, 0.95)); }
-    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.60); background: linear-gradient(155deg, rgba(69, 36, 14, 0.52), rgba(20, 30, 52, 0.95)); }
+    .rank-item:hover { transform: translateX(2px); border-color: rgba(125, 211, 252, 0.5); }
+    .rank-item.top-1 {
+      border-color: rgba(250, 204, 21, 0.78);
+      border-left-color: #facc15;
+      background: linear-gradient(135deg, rgba(120, 88, 16, 0.52), rgba(20, 30, 52, 0.96));
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.18);
+    }
+    .rank-item.top-2 {
+      border-color: rgba(226, 232, 240, 0.68);
+      border-left-color: #e2e8f0;
+      background: linear-gradient(135deg, rgba(71, 85, 105, 0.54), rgba(20, 30, 52, 0.96));
+    }
+    .rank-item.top-3 {
+      border-color: rgba(251, 146, 60, 0.72);
+      border-left-color: #fb923c;
+      background: linear-gradient(135deg, rgba(124, 58, 18, 0.52), rgba(20, 30, 52, 0.96));
+    }
+    .rank-jugador { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: #f8fafc; }
+    .rank-simbolo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      font-size: 0.85rem;
+      color: #fde68a;
+    }
+    .rank-metrica { display: inline-flex; align-items: center; gap: 6px; text-align: right; }
+    .rank-pts {
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.42);
+      color: #86efac;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 900;
+    }
+
+    .hist-item {
+      background: linear-gradient(135deg, rgba(24, 39, 72, 0.94), rgba(12, 20, 38, 0.98));
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-left: 3px solid #38bdf8;
+      border-radius: 13px;
+      padding: 10px 13px;
+      font-size: 0.87rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.2);
+    }
+    .hist-texto { display: inline-flex; align-items: center; gap: 8px; color: #f1f5f9; }
+    .hist-viñeta { color: #38bdf8; font-weight: 900; font-size: 0.9rem; }
     .badge-juego {
       font-size: 0.7rem;
       font-weight: 800;
       text-transform: uppercase;
-      padding: 2px 8px;
+      letter-spacing: 0.03em;
+      padding: 3px 9px;
       border-radius: 999px;
-      background: rgba(56, 189, 248, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.30);
-      color: #bae6fd;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.18));
+      border: 1px solid rgba(125, 211, 252, 0.36);
+      color: #e0f2fe;
       flex-shrink: 0;
     }
 
@@ -3018,10 +3132,10 @@ $top10Semanal = obtenerTop10Semana($pdo);
                     <?php endif; ?>
                   </div>
                   <?php if (($local['direccion'] ?? '') !== ''): ?>
-                    <div class="dir-dato">📍 <?= htmlspecialchars((string) $local['direccion'], ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="dir-dato">◈ <?= htmlspecialchars((string) $local['direccion'], ENT_QUOTES, 'UTF-8') ?></div>
                   <?php endif; ?>
                   <?php if (($local['telefono'] ?? '') !== ''): ?>
-                    <div class="dir-dato">📞 <?= htmlspecialchars((string) $local['telefono'], ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="dir-dato">❖ <?= htmlspecialchars((string) $local['telefono'], ENT_QUOTES, 'UTF-8') ?></div>
                   <?php endif; ?>
                   <?php if (($local['enlace'] ?? '') !== ''): ?>
                     <div style="margin-top:4px;">
@@ -3042,6 +3156,8 @@ $top10Semanal = obtenerTop10Semana($pdo);
               $tieneImg = (($promo['imagen'] ?? '') !== '');
               $tieneVid = (($promo['video'] ?? '') !== '');
               $tieneMedia = $tieneImg || $tieneVid;
+              $tieneTexto = (($promo['subtitulo'] ?? '') !== '' || ($promo['titulo'] ?? '') !== '' || ($promo['texto'] ?? '') !== '');
+              $altImg = (string) ($promo['titulo'] ?: ($promo['insignia'] ?: 'Promoción'));
               ?>
               <div class="promo-item">
                 <?php if (($promo['insignia'] ?? '') !== ''): ?>
@@ -3051,7 +3167,12 @@ $top10Semanal = obtenerTop10Semana($pdo);
                   <?php if ($tieneMedia): ?>
                     <div class="promo-media-grupo">
                       <?php if ($tieneImg): ?>
-                        <img class="promo-img" src="<?= htmlspecialchars((string) $promo['imagen'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($promo['titulo'] ?: 'Promoción'), ENT_QUOTES, 'UTF-8') ?>" />
+                        <img
+                          class="promo-img"
+                          src="<?= htmlspecialchars((string) $promo['imagen'], ENT_QUOTES, 'UTF-8') ?>"
+                          alt="<?= htmlspecialchars($altImg, ENT_QUOTES, 'UTF-8') ?>"
+                          onclick="abrirLightbox(this.src, this.alt)"
+                        />
                       <?php endif; ?>
                       <?php if ($tieneVid): ?>
                         <video class="promo-vid" src="<?= htmlspecialchars((string) $promo['video'], ENT_QUOTES, 'UTF-8') ?>" controls muted playsinline preload="metadata"></video>
@@ -3059,7 +3180,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
                     </div>
                   <?php endif; ?>
 
-                  <?php if (($promo['subtitulo'] ?? '') !== '' || ($promo['titulo'] ?? '') !== '' || ($promo['texto'] ?? '') !== ''): ?>
+                  <?php if ($tieneTexto): ?>
                     <div style="flex:1;min-width:210px;">
                       <?php if (($promo['subtitulo'] ?? '') !== ''): ?>
                         <div class="muted" style="font-size:0.78rem;margin-bottom:2px;"><?= htmlspecialchars((string) $promo['subtitulo'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -3087,17 +3208,17 @@ $top10Semanal = obtenerTop10Semana($pdo);
 
       <aside>
         <div class="card">
-          <h2>Ranking Semanal (Top 10)</h2>
+          <h2>✦ Ranking Semanal · Top 10</h2>
           <p class="muted">Puntos acumulados en la semana actual.</p>
           <?php if (empty($top10Semanal)): ?>
             <p class="muted">Aún no hay victorias registradas esta semana.</p>
           <?php else: ?>
             <ul class="rank-list">
               <?php foreach ($top10Semanal as $pos => $fila): ?>
-                <?php $medalla = $pos === 0 ? '🥇' : ($pos === 1 ? '🥈' : ($pos === 2 ? '🥉' : '#' . ($pos + 1))); ?>
+                <?php $simbolo = $pos === 0 ? '♛' : ($pos === 1 ? '◈' : ($pos === 2 ? '❖' : '★')); ?>
                 <li class="rank-item <?= $pos < 3 ? 'top-' . ($pos + 1) : '' ?>">
-                  <span><strong><?= $medalla ?></strong> <?= htmlspecialchars((string) $fila['apodo'], ENT_QUOTES, 'UTF-8') ?></span>
-                  <span><strong><?= (int) $fila['puntos'] ?> pts</strong> <span class="muted">(<?= (int) $fila['victorias'] ?> V)</span></span>
+                  <span class="rank-jugador"><span class="rank-simbolo"><?= $simbolo ?></span> <?= htmlspecialchars((string) $fila['apodo'], ENT_QUOTES, 'UTF-8') ?></span>
+                  <span class="rank-metrica"><span class="rank-pts"><?= (int) $fila['puntos'] ?> pts</span> <span class="muted">(<?= (int) $fila['victorias'] ?> V)</span></span>
                 </li>
               <?php endforeach; ?>
             </ul>
@@ -3105,27 +3226,27 @@ $top10Semanal = obtenerTop10Semana($pdo);
         </div>
 
         <div class="card">
-          <h2>Estilos de cada juego</h2>
+          <h2>❖ Estilos de cada juego</h2>
           <div class="juegos-pizarra">
             <div class="juego-chip-card c-triqui">
               <strong>Triqui · Cian</strong>
               <span>Decisión, Infinito 2 min, Clásico y Vs IA.</span>
-              <span class="sello-ritmo">Táctico · Reloj 2m</span>
+              <span class="sello-ritmo">✦ Táctico · Reloj 2m</span>
             </div>
             <div class="juego-chip-card c-ahorcado">
               <strong>Ahorcado · Ámbar</strong>
               <span>Reto humano o con IA abriendo palabra.</span>
-              <span class="sello-ritmo">Deducción · IA</span>
+              <span class="sello-ritmo">◈ Deducción · IA</span>
             </div>
             <div class="juego-chip-card c-ppt">
               <strong>PPT · Violeta</strong>
               <span>Duelo por rondas vs jugador o rival IA.</span>
-              <span class="sello-ritmo">Duelo directo · IA</span>
+              <span class="sello-ritmo">❖ Duelo directo · IA</span>
             </div>
             <div class="juego-chip-card c-dados">
               <strong>Dados · Esmeralda</strong>
               <span>Dos dados con salida alternada vs IA o 2P.</span>
-              <span class="sello-ritmo">Fortuna · IA</span>
+              <span class="sello-ritmo">⚡ Fortuna · IA</span>
             </div>
           </div>
         </div>
@@ -3278,9 +3399,9 @@ $top10Semanal = obtenerTop10Semana($pdo);
             </div>
           </div>
           <div class="ppt-btns">
-            <button type="button" id="btnPptPiedra" class="btn-ppt" onclick="elegirPpt('piedra')">🪨 Piedra</button>
-            <button type="button" id="btnPptPapel" class="btn-ppt" onclick="elegirPpt('papel')">📄 Papel</button>
-            <button type="button" id="btnPptTijera" class="btn-ppt" onclick="elegirPpt('tijera')">✂️ Tijera</button>
+            <button type="button" id="btnPptPiedra" class="btn-ppt" onclick="elegirPpt('piedra')">❖ Piedra</button>
+            <button type="button" id="btnPptPapel" class="btn-ppt" onclick="elegirPpt('papel')">◈ Papel</button>
+            <button type="button" id="btnPptTijera" class="btn-ppt" onclick="elegirPpt('tijera')">✦ Tijera</button>
           </div>
           <div class="row" style="justify-content:space-between;">
             <button type="button" id="btnToggleIaPpt" class="btn btn-primary" onclick="enviarAccion('ppt_toggle_ia', {})">Rival IA: Off</button>
@@ -3314,7 +3435,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
 
           <div class="row" style="justify-content:space-between;">
             <div class="row">
-              <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="enviarAccion('dados_tirar', {})">🎲 Tirar 2 dados</button>
+              <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="enviarAccion('dados_tirar', {})">⚡ Tirar 2 dados</button>
               <button type="button" id="btnToggleIaDados" class="btn btn-primary" onclick="enviarAccion('dados_toggle_ia', {})">Rival IA: Off</button>
             </div>
             <div class="row">
@@ -3338,7 +3459,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
       <aside>
         <div class="card">
           <div class="card-header" style="margin-bottom:8px;">
-            <h2 style="margin:0;">Racha y Ranking Semanal</h2>
+            <h2 style="margin:0;">✦ Ranking Semanal</h2>
             <div id="rachaBox"></div>
           </div>
           <ul id="rankingSemanalBox" class="rank-list">
@@ -3346,10 +3467,10 @@ $top10Semanal = obtenerTop10Semana($pdo);
               <li class="rank-item"><span class="muted">Sin victorias registradas esta semana.</span></li>
             <?php else: ?>
               <?php foreach ($top10Semanal as $pos => $fila): ?>
-                <?php $medalla = $pos === 0 ? '🥇' : ($pos === 1 ? '🥈' : ($pos === 2 ? '🥉' : '#' . ($pos + 1))); ?>
+                <?php $simbolo = $pos === 0 ? '♛' : ($pos === 1 ? '◈' : ($pos === 2 ? '❖' : '★')); ?>
                 <li class="rank-item <?= $pos < 3 ? 'top-' . ($pos + 1) : '' ?>">
-                  <span><strong><?= $medalla ?></strong> <?= htmlspecialchars((string) $fila['apodo'], ENT_QUOTES, 'UTF-8') ?></span>
-                  <span><strong><?= (int) $fila['puntos'] ?> pts</strong> <span class="muted">(<?= (int) $fila['victorias'] ?> V)</span></span>
+                  <span class="rank-jugador"><span class="rank-simbolo"><?= $simbolo ?></span> <?= htmlspecialchars((string) $fila['apodo'], ENT_QUOTES, 'UTF-8') ?></span>
+                  <span class="rank-metrica"><span class="rank-pts"><?= (int) $fila['puntos'] ?> pts</span> <span class="muted">(<?= (int) $fila['victorias'] ?> V)</span></span>
                 </li>
               <?php endforeach; ?>
             <?php endif; ?>
@@ -3357,7 +3478,7 @@ $top10Semanal = obtenerTop10Semana($pdo);
         </div>
 
         <div class="card">
-          <h2>Historial de la sala</h2>
+          <h2>❖ Historial de la sala</h2>
           <ul id="historialBox" class="hist-list">
             <li class="hist-item"><span class="muted">Sin movimientos registrados aún.</span></li>
           </ul>
@@ -3365,6 +3486,14 @@ $top10Semanal = obtenerTop10Semana($pdo);
       </aside>
     </div>
   <?php endif; ?>
+</div>
+
+<div id="lightboxOverlay" class="lightbox-overlay" onclick="if(event.target===this)cerrarLightbox()" aria-hidden="true">
+  <div class="lightbox-caja" role="dialog" aria-modal="true">
+    <button type="button" class="lightbox-cerrar" onclick="cerrarLightbox()" aria-label="Cerrar">✕</button>
+    <img id="lightboxImg" class="lightbox-img" src="" alt="" />
+    <div id="lightboxCaption" class="muted" style="font-size:0.86rem;"></div>
+  </div>
 </div>
 
 <div id="toast" class="toast"></div>
@@ -3410,6 +3539,31 @@ $top10Semanal = obtenerTop10Semana($pdo);
     escribirStorage('jg_uid_v1', miUid);
   }
   document.cookie = 'jg_uid=' + encodeURIComponent(miUid) + '; path=/; max-age=2592000; SameSite=Lax';
+
+  window.abrirLightbox = function abrirLightbox(src, caption = '') {
+    const ov = document.getElementById('lightboxOverlay');
+    const img = document.getElementById('lightboxImg');
+    const cap = document.getElementById('lightboxCaption');
+    if (!ov || !img || !src) return;
+    img.src = src;
+    img.alt = caption || 'Vista ampliada';
+    if (cap) cap.textContent = caption || '';
+    ov.classList.add('abierto');
+    ov.setAttribute('aria-hidden', 'false');
+  };
+
+  window.cerrarLightbox = function cerrarLightbox() {
+    const ov = document.getElementById('lightboxOverlay');
+    const img = document.getElementById('lightboxImg');
+    if (!ov) return;
+    ov.classList.remove('abierto');
+    ov.setAttribute('aria-hidden', 'true');
+    if (img) img.src = '';
+  };
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') window.cerrarLightbox();
+  });
 
   function mostrarToast(msg) {
     const el = document.getElementById('toast');
@@ -3479,9 +3633,9 @@ $top10Semanal = obtenerTop10Semana($pdo);
       return;
     }
     box.innerHTML = lista.map((fila, idx) => {
-      const med = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `#${idx + 1}`));
+      const sim = idx === 0 ? '♛' : (idx === 1 ? '◈' : (idx === 2 ? '❖' : '★'));
       const clsTop = idx < 3 ? ` top-${idx + 1}` : '';
-      return `<li class="rank-item${clsTop}"><span><strong>${med}</strong> ${escapeHtml(fila.apodo)}</span><span><strong>${Number(fila.puntos)} pts</strong> <span class="muted">(${Number(fila.victorias)} V)</span></span></li>`;
+      return `<li class="rank-item${clsTop}"><span class="rank-jugador"><span class="rank-simbolo">${sim}</span> ${escapeHtml(fila.apodo)}</span><span class="rank-metrica"><span class="rank-pts">${Number(fila.puntos)} pts</span> <span class="muted">(${Number(fila.victorias)} V)</span></span></li>`;
     }).join('');
   }
 
@@ -3869,42 +4023,37 @@ $top10Semanal = obtenerTop10Semana($pdo);
         }
       }
     } else if (juego === 'ppt') {
-      const apP1 = document.getElementById('apPpt1');
-      const apP2 = document.getElementById('apPpt2');
-      const estP1 = document.getElementById('estPpt1');
-      const estP2 = document.getElementById('estPpt2');
-      if (apP1) apP1.textContent = ppt.ap1 || 'Jugador 1';
-      if (apP2) apP2.textContent = ppt.ap2 || (ppt.ia_activa ? 'IA' : 'Jugador 2');
+      const ap1 = ppt.ap1 || 'Jugador 1';
+      const ap2 = ppt.ia_activa ? 'IA' : (ppt.ap2 || 'Jugador 2');
+      document.getElementById('apPpt1').textContent = `${ap1} · Ronda ${Number(ppt.ronda || 1)}`;
+      document.getElementById('apPpt2').textContent = `${ap2} · Ronda ${Number(ppt.ronda || 1)}`;
 
-      if (estP1) {
-        estP1.textContent = ppt.j1_jugada
-          ? `Jugó: ${ppt.j1_jugada}`
-          : (ppt.j1_eligio ? 'Jugada lista (oculta)' : 'Esperando elección...');
-      }
-      if (estP2) {
-        estP2.textContent = ppt.j2_jugada
-          ? `Jugó: ${ppt.j2_jugada}`
-          : (ppt.j2_eligio ? 'Jugada lista (oculta)' : 'Esperando elección...');
-      }
-
-      document.getElementById('rolPpt1')?.classList.toggle('activo', Boolean(ppt.j1_eligio));
-      document.getElementById('rolPpt2')?.classList.toggle('activo', Boolean(ppt.j2_eligio));
+      const resuelto = Boolean(ppt.resultado);
+      const est1 = document.getElementById('estPpt1');
+      const est2 = document.getElementById('estPpt2');
+      if (est1) est1.textContent = resuelto && ppt.j1_jugada ? `Jugó: ${ppt.j1_jugada}` : (ppt.j1_eligio ? 'Jugada lista' : 'Esperando...');
+      if (est2) est2.textContent = resuelto && ppt.j2_jugada ? `Jugó: ${ppt.j2_jugada}` : (ppt.j2_eligio ? 'Jugada lista' : 'Esperando...');
 
       const btnIaPpt = document.getElementById('btnToggleIaPpt');
-      if (btnIaPpt) {
-        btnIaPpt.textContent = `Rival IA: ${ppt.ia_activa ? 'On' : 'Off'}`;
-      }
+      if (btnIaPpt) btnIaPpt.textContent = `Rival IA: ${ppt.ia_activa ? 'On' : 'Off'}`;
 
-      const rondaResuelta = Boolean(ppt.resultado);
-      const yoYaElegi = (ppt.mi_rol === 'J1' && ppt.j1_eligio) || (ppt.mi_rol === 'J2' && ppt.j2_eligio);
-      const puestosLlenosAjeno = !ppt.ia_activa && !ppt.mi_rol && ppt.j1_eligio && ppt.j2_eligio;
+      let yaEligioYo = resuelto;
+      if (!yaEligioYo) {
+        if (ppt.ia_activa) {
+          yaEligioYo = Boolean(ppt.j1_eligio);
+        } else if (ppt.mi_rol === 'J1') {
+          yaEligioYo = Boolean(ppt.j1_eligio);
+        } else if (ppt.mi_rol === 'J2') {
+          yaEligioYo = Boolean(ppt.j2_eligio);
+        }
+      }
       ['btnPptPiedra', 'btnPptPapel', 'btnPptTijera'].forEach((id) => {
         const b = document.getElementById(id);
-        if (b) b.disabled = rondaResuelta || yoYaElegi || puestosLlenosAjeno;
+        if (b) b.disabled = yaEligioYo;
       });
 
       if (avisoEl) {
-        avisoEl.textContent = `PPT · Ronda ${Number(ppt.ronda || 1)} · ${ppt.ia_activa ? 'Salida alternada vs IA' : 'Duelo multijugador'}.`;
+        avisoEl.textContent = ppt.resultado || `Ronda ${Number(ppt.ronda || 1)} · Elige Piedra, Papel o Tijera.`;
       }
       if (bannerEl) {
         if (ppt.resultado) {
@@ -3915,39 +4064,46 @@ $top10Semanal = obtenerTop10Semana($pdo);
         }
       }
     } else if (juego === 'dados') {
-      const t1Val = Number(dd.tirada1 || 0);
-      const t2Val = Number(dd.tirada2 || 0);
-      renderizarCuboDado('dado1A', dd.d1_a);
-      renderizarCuboDado('dado1B', dd.d1_b);
-      renderizarCuboDado('dado2A', dd.d2_a);
-      renderizarCuboDado('dado2B', dd.d2_b);
+      const ap1 = dd.ap1 || 'Jugador 1';
+      const ap2 = dd.ia_activa ? 'IA' : (dd.ap2 || 'Jugador 2');
+      document.getElementById('apDados1').textContent = ap1;
+      document.getElementById('apDados2').textContent = ap2;
 
-      const apD1 = document.getElementById('apDados1');
-      const apD2 = document.getElementById('apDados2');
-      const estD1 = document.getElementById('estDados1');
-      const estD2 = document.getElementById('estDados2');
-      if (apD1) apD1.textContent = dd.ap1 || 'Jugador 1';
-      if (apD2) apD2.textContent = dd.ap2 || (dd.ia_activa ? 'IA' : 'Jugador 2');
-      if (estD1) estD1.textContent = `Tirada: ${t1Val > 0 ? t1Val : '—'} · Pts: ${Number(dd.p1 || 0)}`;
-      if (estD2) estD2.textContent = `Tirada: ${t2Val > 0 ? t2Val : '—'} · Pts: ${Number(dd.p2 || 0)}`;
+      renderizarCuboDado('dado1A', dd.d1_a || 1);
+      renderizarCuboDado('dado1B', dd.d1_b || 1);
+      renderizarCuboDado('dado2A', dd.d2_a || 1);
+      renderizarCuboDado('dado2B', dd.d2_b || 1);
 
-      document.getElementById('rolDados1')?.classList.toggle('turno-ahora', !dd.resultado && dd.turno === 'J1');
-      document.getElementById('rolDados2')?.classList.toggle('turno-ahora', !dd.resultado && dd.turno === 'J2');
+      const t1 = Number(dd.tirada1 || 0);
+      const t2 = Number(dd.tirada2 || 0);
+      document.getElementById('estDados1').textContent = `Suma: ${t1 > 0 ? t1 : '—'} · Pts: ${Number(dd.p1 || 0)}`;
+      document.getElementById('estDados2').textContent = `Suma: ${t2 > 0 ? t2 : '—'} · Pts: ${Number(dd.p2 || 0)}`;
 
-      const btnIaDados = document.getElementById('btnToggleIaDados');
-      if (btnIaDados) {
-        btnIaDados.textContent = `Rival IA: ${dd.ia_activa ? 'On' : 'Off'}`;
-      }
+      const resueltoD = Boolean(dd.resultado);
+      const turnoD = dd.turno === 'J2' ? 'J2' : 'J1';
+      document.getElementById('rolDados1')?.classList.toggle('turno-ahora', !resueltoD && turnoD === 'J1');
+      document.getElementById('rolDados2')?.classList.toggle('turno-ahora', !resueltoD && turnoD === 'J2');
+
+      const btnIaD = document.getElementById('btnToggleIaDados');
+      if (btnIaD) btnIaD.textContent = `Rival IA: ${dd.ia_activa ? 'On' : 'Off'}`;
 
       const btnTirar = document.getElementById('btnTirarDados');
       if (btnTirar) {
-        const noEsMiTurnoDados = !dd.ia_activa && Boolean(dd.mi_rol) && dd.mi_rol !== dd.turno;
-        const yaTiroMiRol = !dd.ia_activa && ((dd.mi_rol === 'J1' && t1Val > 0) || (dd.mi_rol === 'J2' && t2Val > 0));
-        btnTirar.disabled = Boolean(dd.resultado) || noEsMiTurnoDados || yaTiroMiRol || (t1Val > 0 && t2Val > 0);
+        let puedeTirar = !resueltoD;
+        if (puedeTirar && !dd.ia_activa) {
+          if (turnoD === 'J1' && dd.mi_rol === 'J2' && t1 === 0) puedeTirar = false;
+          if (turnoD === 'J2' && dd.mi_rol === 'J1' && t2 === 0) puedeTirar = false;
+        }
+        btnTirar.disabled = !puedeTirar;
       }
 
       if (avisoEl) {
-        avisoEl.textContent = `Dados Duelo · Ronda ${Number(dd.ronda || 1)} · ${dd.ia_activa ? 'Salida alternada vs IA' : `Turno de ${dd.turno || 'J1'}`}.`;
+        if (dd.resultado) {
+          avisoEl.textContent = dd.resultado;
+        } else {
+          const quienD = dd.ia_activa ? ap1 : (turnoD === 'J1' ? ap1 : ap2);
+          avisoEl.textContent = `Ronda ${Number(dd.ronda || 1)} · Turno para tirar: ${quienD}.`;
+        }
       }
       if (bannerEl) {
         if (dd.resultado) {
@@ -3959,83 +4115,78 @@ $top10Semanal = obtenerTop10Semana($pdo);
       }
     }
 
-    const reglasBox = document.getElementById('reglasBox');
-    if (reglasBox) {
-      if (juego === 'ahorcado') reglasBox.innerHTML = `<p class="muted"><strong>Ahorcado (+${PTS_AH} pts):</strong> Máximo 6 errores. Puedes proponer palabra, pedir aleatoria o dejar que la IA abra con palabra.</p>`;
-      else if (juego === 'ppt') reglasBox.innerHTML = `<p class="muted"><strong>PPT (+${PTS_PPT} pts):</strong> Piedra vence a Tijera, Tijera a Papel y Papel a Piedra. Soporta 2 jugadores o Rival IA con salida alternada.</p>`;
-      else if (juego === 'dados') reglasBox.innerHTML = `<p class="muted"><strong>Dados Duelo (+${PTS_DADOS} pts):</strong> Cada jugador tira 2 dados por turno y suma su total; soporta 2 jugadores o Rival IA con salida alternada.</p>`;
-      else reglasBox.innerHTML = `<p class="muted"><strong>${escapeHtml(NOMBRES_MODO[modo] || 'Modo')}:</strong> ${escapeHtml(REGLAS_MODO[modo] || '')}</p>`;
-    }
-
-    const inpAp = document.getElementById('inputApuesta');
-    if (inpAp && document.activeElement !== inpAp && typeof data.apuesta === 'string') inpAp.value = data.apuesta;
-
-    document.getElementById('apuestaDisplay').innerHTML = data.apuesta
-      ? `<div class="apuesta-placa">🎯 Reto / Apuesta: “${escapeHtml(data.apuesta)}”</div>`
-      : '<span class="muted">Sin apuesta anotada.</span>';
-
-    document.getElementById('rachaBox').innerHTML = (data.racha && data.racha.quien)
-      ? `<span class="pill-creator">🔥 Racha: ${escapeHtml(data.racha.quien)} (${Number(data.racha.num)} seguidas)</span>`
-      : '';
-
-    const hList = Array.isArray(data.historial) ? data.historial : [];
-    document.getElementById('historialBox').innerHTML = hList.length
-      ? hList.map((item) => `<li class="hist-item"><span>${escapeHtml(item)}</span><span class="badge-juego">${escapeHtml(etiquetaJuegoHistorial(item))}</span></li>`).join('')
-      : '<li class="hist-item"><span class="muted">Sin movimientos registrados aún.</span></li>';
-  }
-
-  renderizarTodo(estadoActual);
-
-  document.addEventListener('keydown', (ev) => {
-    if (!estadoActual || estadoActual.juego !== 'ahorcado') return;
-    const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const letra = ev.key.toUpperCase();
-    if (/^[A-ZÑ]$/.test(letra)) {
-      const ah = estadoActual.ahorcado || {};
-      const usadas = new Set(Array.isArray(ah.letras) ? ah.letras : []);
-      if (ah.estado === 'jugando' && !ah.es_autor && !usadas.has(letra)) {
-        ev.preventDefault();
-        enviarAccion('ahorcado_letra', { letra });
+    const rachaEl = document.getElementById('rachaBox');
+    const racha = data.racha || {};
+    if (rachaEl) {
+      if (Number(racha.num || 0) >= 2 && racha.quien) {
+        rachaEl.innerHTML = `<span class="badge-juego">⚡ Racha ${Number(racha.num)}x · ${escapeHtml(racha.quien)}</span>`;
+      } else {
+        rachaEl.innerHTML = '';
       }
     }
-  });
 
-  setInterval(() => {
-    if (!estadoActual || estadoActual.juego !== 'triqui' || estadoActual.modo !== 'infinito') return;
-    if (estadoActual.ganador || Number(estadoActual.empate || 0) === 1) return;
-    const fichaTurno = estadoActual.ficha_turno || (estadoActual.turno === 'J2' ? estadoActual.triqui_ficha_j2 : estadoActual.triqui_ficha_j1);
-    if (fichaTurno === 'X') {
-      estadoActual.reloj_x = Math.max(0, Number(estadoActual.reloj_x ?? 120) - 1);
-    } else {
-      estadoActual.reloj_o = Math.max(0, Number(estadoActual.reloj_o ?? 120) - 1);
+    const apuestaDisp = document.getElementById('apuestaDisplay');
+    const inpApuesta = document.getElementById('inputApuesta');
+    if (inpApuesta && document.activeElement !== inpApuesta) {
+      inpApuesta.value = data.apuesta || '';
     }
-    const rxEl = document.getElementById('relojTextoX');
-    const roEl = document.getElementById('relojTextoO');
-    if (rxEl) rxEl.textContent = formatearReloj(estadoActual.reloj_x);
-    if (roEl) roEl.textContent = formatearReloj(estadoActual.reloj_o);
-  }, 1000);
+    if (apuestaDisp) {
+      if (data.apuesta) {
+        apuestaDisp.innerHTML = `<div class="apuesta-placa">◈ Reto / Apuesta activa: ${escapeHtml(data.apuesta)}</div>`;
+      } else {
+        apuestaDisp.innerHTML = '<span class="muted">Sin reto o apuesta registrada aún.</span>';
+      }
+    }
 
-  async function sincronizarSala() {
+    const reglasBox = document.getElementById('reglasBox');
+    if (reglasBox) {
+      if (juego === 'triqui') {
+        reglasBox.innerHTML = `<strong>Reglas (${escapeHtml(NOMBRES_MODO[modo] || modo)}):</strong> <span class="muted">${escapeHtml(REGLAS_MODO[modo] || '')}</span>`;
+      } else if (juego === 'ahorcado') {
+        reglasBox.innerHTML = `<strong>Reglas de Ahorcado:</strong> <span class="muted">Adivina letra por letra antes de llegar a 6 errores (+${PTS_AH} pts).</span>`;
+      } else if (juego === 'ppt') {
+        reglasBox.innerHTML = `<strong>Reglas de Piedra, Papel o Tijera:</strong> <span class="muted">Piedra vence a Tijera, Tijera a Papel y Papel a Piedra (+${PTS_PPT} pts).</span>`;
+      } else {
+        reglasBox.innerHTML = `<strong>Reglas de Dados Duelo:</strong> <span class="muted">Suma dos dados por tirada; la suma más alta gana la ronda (+${PTS_DADOS} pts).</span>`;
+      }
+    }
+
+    const histBox = document.getElementById('historialBox');
+    const histArr = Array.isArray(data.historial) ? data.historial : [];
+    if (histBox) {
+      if (!histArr.length) {
+        histBox.innerHTML = '<li class="hist-item"><span class="muted">Sin movimientos registrados aún.</span></li>';
+      } else {
+        histBox.innerHTML = [...histArr].reverse().map((item) => (
+          `<li class="hist-item"><span class="hist-texto"><span class="hist-viñeta">▸</span> ${escapeHtml(item)}</span><span class="badge-juego">${escapeHtml(etiquetaJuegoHistorial(item))}</span></li>`
+        )).join('');
+      }
+    }
+  }
+
+  async function consultarSala() {
     if (!SALA_COD || consultando || enviandoAccion) return;
     consultando = true;
     try {
-      const url = `${window.location.pathname}?sala=${encodeURIComponent(SALA_COD)}&ajax=1&uid=${encodeURIComponent(miUid)}&_=${Date.now()}`;
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const res = await fetch(`${window.location.pathname}?sala=${encodeURIComponent(SALA_COD)}&ajax=1&uid=${encodeURIComponent(miUid)}&_=${Date.now()}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        setEstadoSync('Reconectando...', true);
+        return;
+      }
       const data = await res.json();
       setEstadoSync('En línea');
       if (data && data.ok && data.estado) {
-        const nuevaMarca = Number(data.estado.actualizado || 0);
-        if (nuevaMarca !== ultimoEstado) {
-          ultimoEstado = nuevaMarca;
+        const actNuevo = Number(data.estado.actualizado || 0);
+        if (actNuevo !== ultimoEstado || (data.estado.modo === 'infinito' && !data.estado.ganador && !data.estado.empate)) {
           estadoActual = data.estado;
+          ultimoEstado = actNuevo;
           renderizarTodo(estadoActual);
         }
-      }
-      if (data && Array.isArray(data.ranking)) {
-        renderizarRanking(data.ranking);
+        if (Array.isArray(data.ranking)) {
+          renderizarRanking(data.ranking);
+        }
       }
     } catch (e) {
       setEstadoSync('Reconectando...', true);
@@ -4044,11 +4195,39 @@ $top10Semanal = obtenerTop10Semana($pdo);
     }
   }
 
-  if (SALA_COD) {
-    setInterval(sincronizarSala, 1500);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) sincronizarSala();
-    });
+  document.addEventListener('keydown', (ev) => {
+    if (!SALA_COD || !estadoActual || estadoActual.juego !== 'ahorcado') return;
+    const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const k = ev.key.toUpperCase();
+    if (/^[A-ZÑ]$/.test(k)) {
+      const ah = estadoActual.ahorcado || {};
+      const usadas = Array.isArray(ah.letras) ? ah.letras : [];
+      if (ah.estado === 'jugando' && !ah.es_autor && !usadas.includes(k)) {
+        ev.preventDefault();
+        window.enviarAccion('ahorcado_letra', { letra: k });
+      }
+    }
+  });
+
+  if (SALA_COD && estadoActual) {
+    renderizarTodo(estadoActual);
+    setInterval(consultarSala, 1100);
+    setInterval(() => {
+      if (estadoActual && estadoActual.juego === 'triqui' && estadoActual.modo === 'infinito' && !estadoActual.ganador && !estadoActual.empate) {
+        const fichaT = estadoActual.ficha_turno || 'X';
+        if (fichaT === 'X') {
+          estadoActual.reloj_x = Math.max(0, Number(estadoActual.reloj_x ?? 120) - 1);
+        } else {
+          estadoActual.reloj_o = Math.max(0, Number(estadoActual.reloj_o ?? 120) - 1);
+        }
+        const rxEl = document.getElementById('relojTextoX');
+        const roEl = document.getElementById('relojTextoO');
+        if (rxEl) rxEl.textContent = formatearReloj(estadoActual.reloj_x);
+        if (roEl) roEl.textContent = formatearReloj(estadoActual.reloj_o);
+      }
+    }, 1000);
   }
 })();
 </script>
