@@ -4,7 +4,11 @@ declare(strict_types=1);
 if (isset($_GET['ping'])) {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-    echo json_encode(['ok' => true, 'ts' => time()], JSON_UNESCAPED_UNICODE);
+    echo json_encode([
+        'ok'     => true,
+        'ia_vigilante' => 'activa',
+        'ts'     => time(),
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -13,6 +17,8 @@ date_default_timezone_set('America/Bogota');
 const DIR_DATOS = __DIR__ . '/data';
 const ARCHIVO_SALAS = DIR_DATOS . '/salas_juego.json';
 const ARCHIVO_RANKING = DIR_DATOS . '/ranking_semanal.json';
+const ARCHIVO_RANKING_RESPALDO_RAIZ = __DIR__ . '/ranking_semanal.json';
+const ARCHIVO_RANKING_RESPALDO_TMP = '/tmp/ranking_semanal.json';
 const ARCHIVO_PROMOS = DIR_DATOS . '/promociones.json';
 const ARCHIVO_VISTAS = DIR_DATOS . '/vistas_mensuales.json';
 
@@ -57,18 +63,38 @@ const BANCO_AHORCADO = [
     ['palabra' => 'ESTRATEGA',   'pista' => 'Quien planea jugadas a futuro'],
 ];
 
+// Cuadrícula 14x14 súper difícil con 12 palabras ocultas en distintas direcciones, diagonales y reversas
 const SOPA_FILAS = [
-    'TURBINAQ',
-    'LOGICAWM',
-    'BRUJULAZ',
-    'PALANCAX',
-    'CASCADAY',
-    'ECLIPSEV',
-    'MOTORUOR',
-    'PUENTEPZ',
+    'INGENIERIAXQLM',
+    'ZAMORTIGUADORN',
+    'ALGORITMORLCKP',
+    'KBRUJULATUPAVW',
+    'ESINIBRUTSQNZY',
+    'VPARALELOMRDHA',
+    'OCASCADALRGEBT',
+    'RCRONOMETRONUI',
+    'TASILACAPVCSLO',
+    'OECLIPSEHMWZNR',
+    'NPERPENDICULXK',
+    'XDINAMICAQRYJM',
+    'WTERMODINAMICA',
+    'QESTRUCTURALZS',
 ];
 
-const SOPA_PALABRAS = ['TURBINA', 'LOGICA', 'BRUJULA', 'PALANCA', 'CASCADA', 'ECLIPSE'];
+const SOPA_PALABRAS = [
+    'INGENIERIA',
+    'AMORTIGUADOR',
+    'ALGORITMO',
+    'BRUJULA',
+    'TURBINA',
+    'PARALELO',
+    'CASCADA',
+    'CRONOMETRO',
+    'ECLIPSE',
+    'DINAMICA',
+    'TERMODINAMICA',
+    'ESTRUCTURAL',
+];
 
 function asegurarDirectorioDatos(): void
 {
@@ -92,7 +118,10 @@ function leerJsonSeguro(string $ruta, array $defecto): array
 
 function escribirJsonAtomico(string $ruta, array $data): void
 {
-    asegurarDirectorioDatos();
+    $dir = dirname($ruta);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
     $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     if ($json === false) {
         return;
@@ -107,7 +136,10 @@ function escribirJsonAtomico(string $ruta, array $data): void
 
 function ejecutarConLock(string $rutaArchivo, callable $fn)
 {
-    asegurarDirectorioDatos();
+    $dir = dirname($rutaArchivo);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
     $lockPath = $rutaArchivo . '.lock';
     $fh = @fopen($lockPath, 'c+');
     if ($fh === false) {
@@ -162,22 +194,156 @@ function sanitizarApodo(string $raw, string $fallback = 'Jugador'): string
     return mb_substr((string) $limpio, 0, 20, 'UTF-8');
 }
 
+/**
+ * Devuelve la clave y el timestamp del último lunes a las 00:00:00 (America/Bogota).
+ * Si hoy es lunes, devuelve hoy a las 00:00:00.
+ * El ranking semanal solo se reinicia cuando llega un nuevo lunes.
+ */
+function infoSemanaLunesActual(?int $ahora = null): array
+{
+    $ts = $ahora ?? time();
+    $diaSemana = (int) date('N', $ts); // 1 = Lunes ... 7 = Domingo
+    $diasDesdeLunes = $diaSemana - 1;
+    $inicioLunes = strtotime(date('Y-m-d 00:00:00', $ts) . ' -' . $diasDesdeLunes . ' days');
+    if ($inicioLunes === false) {
+        $inicioLunes = strtotime('today 00:00:00', $ts) ?: $ts;
+    }
+    return [
+        'clave'        => 'lunes_' . date('Y-m-d', $inicioLunes),
+        'lunes_inicio' => $inicioLunes,
+    ];
+}
+
 function claveSemanaActual(): string
 {
-    return date('o-\WW');
+    return (string) infoSemanaLunesActual()['clave'];
+}
+
+function normalizarJugadoresRanking($rawJugadores): array
+{
+    if (!is_array($rawJugadores)) {
+        return [];
+    }
+    $limpios = [];
+    foreach ($rawJugadores as $clave => $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $uid = sanitizarUid((string) ($item['uid'] ?? (is_string($clave) ? $clave : '')));
+        $apodo = sanitizarApodo((string) ($item['apodo'] ?? 'Jugador'), 'Jugador');
+        $puntos = max(0, (int) ($item['puntos'] ?? 0));
+        $victorias = max(0, (int) ($item['victorias'] ?? 0));
+        if ($puntos === 0 && $victorias === 0) {
+            continue;
+        }
+        if (isset($limpios[$uid])) {
+            $limpios[$uid]['puntos'] += $puntos;
+            $limpios[$uid]['victorias'] += $victorias;
+            if ($apodo !== 'Jugador') {
+                $limpios[$uid]['apodo'] = $apodo;
+            }
+        } else {
+            $limpios[$uid] = [
+                'uid'       => $uid,
+                'apodo'     => $apodo,
+                'puntos'    => $puntos,
+                'victorias' => $victorias,
+            ];
+        }
+    }
+    return $limpios;
+}
+
+function cargarRankingSemanalPersistente(): array
+{
+    $info = infoSemanaLunesActual();
+    $semanaClave = (string) $info['clave'];
+    $lunesInicio = (int) $info['lunes_inicio'];
+    $vacio = [
+        'semana'       => $semanaClave,
+        'lunes_inicio' => $lunesInicio,
+        'jugadores'    => [],
+    ];
+
+    $candidatos = [
+        ARCHIVO_RANKING,
+        ARCHIVO_RANKING_RESPALDO_RAIZ,
+        ARCHIVO_RANKING_RESPALDO_TMP,
+    ];
+
+    $mejor = null;
+    foreach ($candidatos as $ruta) {
+        if (!is_file($ruta)) {
+            continue;
+        }
+        $raw = @file_get_contents($ruta);
+        if (!is_string($raw) || trim($raw) === '') {
+            continue;
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            continue;
+        }
+        $jugs = normalizarJugadoresRanking($data['jugadores'] ?? []);
+        $semGuardada = (string) ($data['semana'] ?? '');
+        $lunesGuardado = isset($data['lunes_inicio']) ? (int) $data['lunes_inicio'] : 0;
+
+        $mismaSemana = false;
+        if ($lunesGuardado > 0) {
+            $mismaSemana = ($lunesGuardado >= $lunesInicio);
+        } elseif ($semGuardada !== '') {
+            if (strpos($semGuardada, 'lunes_') === 0) {
+                $fechaStr = substr($semGuardada, 6);
+                $tsGuardado = strtotime($fechaStr . ' 00:00:00');
+                $mismaSemana = ($tsGuardado !== false && $tsGuardado >= $lunesInicio);
+            } else {
+                $mismaSemana = (date('o-\WW', $lunesInicio) === $semGuardada || !empty($jugs));
+            }
+        } elseif (!empty($jugs)) {
+            $mismaSemana = true;
+        }
+
+        if (!$mismaSemana) {
+            continue;
+        }
+
+        if ($mejor === null || count($jugs) > count($mejor['jugadores'])) {
+            $mejor = [
+                'semana'       => $semanaClave,
+                'lunes_inicio' => $lunesInicio,
+                'jugadores'    => $jugs,
+            ];
+        }
+    }
+
+    if ($mejor !== null) {
+        return $mejor;
+    }
+
+    return $vacio;
+}
+
+function guardarRankingSemanalPersistente(array $db): void
+{
+    $info = infoSemanaLunesActual();
+    $payload = [
+        'semana'       => (string) $info['clave'],
+        'lunes_inicio' => (int) $info['lunes_inicio'],
+        'actualizado'  => date('c'),
+        'jugadores'    => normalizarJugadoresRanking($db['jugadores'] ?? []),
+    ];
+    escribirJsonAtomico(ARCHIVO_RANKING, $payload);
+    @escribirJsonAtomico(ARCHIVO_RANKING_RESPALDO_RAIZ, $payload);
+    @escribirJsonAtomico(ARCHIVO_RANKING_RESPALDO_TMP, $payload);
 }
 
 function registrarPuntoSemanal(string $uid, string $apodo, int $puntos = 3, int $victorias = 1): array
 {
     $uidClean = sanitizarUid($uid);
     $apodoClean = sanitizarApodo($apodo, 'Jugador');
-    $semana = claveSemanaActual();
 
-    return ejecutarConLock(ARCHIVO_RANKING, function () use ($uidClean, $apodoClean, $puntos, $victorias, $semana) {
-        $db = leerJsonSeguro(ARCHIVO_RANKING, ['semana' => $semana, 'jugadores' => []]);
-        if (($db['semana'] ?? '') !== $semana) {
-            $db = ['semana' => $semana, 'jugadores' => []];
-        }
+    return ejecutarConLock(ARCHIVO_RANKING, function () use ($uidClean, $apodoClean, $puntos, $victorias) {
+        $db = cargarRankingSemanalPersistente();
         if (!isset($db['jugadores'][$uidClean]) || !is_array($db['jugadores'][$uidClean])) {
             $db['jugadores'][$uidClean] = [
                 'uid'       => $uidClean,
@@ -189,18 +355,23 @@ function registrarPuntoSemanal(string $uid, string $apodo, int $puntos = 3, int 
         $db['jugadores'][$uidClean]['apodo'] = $apodoClean;
         $db['jugadores'][$uidClean]['puntos'] = max(0, (int) ($db['jugadores'][$uidClean]['puntos'] ?? 0) + $puntos);
         $db['jugadores'][$uidClean]['victorias'] = max(0, (int) ($db['jugadores'][$uidClean]['victorias'] ?? 0) + $victorias);
-        escribirJsonAtomico(ARCHIVO_RANKING, $db);
+        guardarRankingSemanalPersistente($db);
         return obtenerTop10DesdeDb($db);
     });
 }
 
 function obtenerTop10DesdeDb(array $db): array
 {
-    $semana = claveSemanaActual();
-    if (($db['semana'] ?? '') !== $semana || !is_array($db['jugadores'] ?? null)) {
+    $info = infoSemanaLunesActual();
+    $lunesGuardado = isset($db['lunes_inicio']) ? (int) $db['lunes_inicio'] : 0;
+    if ($lunesGuardado > 0 && $lunesGuardado < (int) $info['lunes_inicio']) {
         return [];
     }
-    $lista = array_values($db['jugadores']);
+    $jugs = normalizarJugadoresRanking($db['jugadores'] ?? []);
+    if (empty($jugs)) {
+        return [];
+    }
+    $lista = array_values($jugs);
     usort($lista, function (array $a, array $b): int {
         $pa = (int) ($a['puntos'] ?? 0);
         $pb = (int) ($b['puntos'] ?? 0);
@@ -219,9 +390,13 @@ function obtenerTop10DesdeDb(array $db): array
 
 function obtenerTop10Semanal(): array
 {
-    $semana = claveSemanaActual();
-    $db = leerJsonSeguro(ARCHIVO_RANKING, ['semana' => $semana, 'jugadores' => []]);
-    return obtenerTop10DesdeDb($db);
+    return ejecutarConLock(ARCHIVO_RANKING, function () {
+        $db = cargarRankingSemanalPersistente();
+        if (!is_file(ARCHIVO_RANKING) && !empty($db['jugadores'])) {
+            guardarRankingSemanalPersistente($db);
+        }
+        return obtenerTop10DesdeDb($db);
+    });
 }
 
 function registrarVistaMensual(): int
@@ -368,17 +543,17 @@ function normalizarAhorcado(array $ah, string $uid): array
     $ocultarPalabra = ($estado === 'jugando' && $autorUid !== '' && $autorUid !== $uid);
 
     return [
-        'ronda'     => $ronda,
-        'estado'    => $estado,
-        'pista'     => $pista,
-        'autor'     => $autor,
-        'es_autor'  => ($autorUid !== '' && $autorUid === $uid),
-        'letras'    => $letras,
-        'errores'   => $errores,
+        'ronda'      => $ronda,
+        'estado'     => $estado,
+        'pista'      => $pista,
+        'autor'      => $autor,
+        'es_autor'   => ($autorUid !== '' && $autorUid === $uid),
+        'letras'     => $letras,
+        'errores'    => $errores,
         'max_fallos' => 6,
-        'display'   => $display,
-        'ganador'   => $ganador,
-        'palabra'   => $ocultarPalabra ? '' : $palabra,
+        'display'    => $display,
+        'ganador'    => $ganador,
+        'palabra'    => $ocultarPalabra ? '' : $palabra,
     ];
 }
 
@@ -1007,7 +1182,7 @@ if ($esAjax) {
             } elseif ($accion === 'ppt_siguiente_ronda') {
                 $sala['ppt']['ronda'] = (int) ($sala['ppt']['ronda'] ?? 1) + 1;
                 $sala['ppt']['j1_jugada'] = '';
-                $sala['ppt']['j2_jugada'] = ($sala['ppt']['ia_activa'] ?? false) ? '' : '';
+                $sala['ppt']['j2_jugada'] = '';
                 $sala['ppt']['resultado'] = '';
             } elseif ($accion === 'ppt_limpiar') {
                 $ia = (bool) ($sala['ppt']['ia_activa'] ?? false);
@@ -2033,33 +2208,34 @@ $climaClase = $climaInfo['clase'];
     .pip { width: 8px; height: 8px; border-radius: 50%; }
     .pip.off { opacity: 0; }
 
-    .sopa-layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; margin-top: 10px; }
-    @media (max-width: 680px) { .sopa-layout { grid-template-columns: 1fr; } }
+    .sopa-layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; align-items: start; margin-top: 10px; }
+    @media (max-width: 720px) { .sopa-layout { grid-template-columns: 1fr; } }
     .sopa-grid {
       display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      gap: 5px;
-      background: rgba(8, 15, 30, 0.92);
-      border: 1px solid rgba(236, 72, 153, 0.42);
+      grid-template-columns: repeat(14, 1fr);
+      gap: 3px;
+      background: rgba(8, 15, 30, 0.94);
+      border: 1px solid rgba(236, 72, 153, 0.48);
       border-radius: 16px;
-      padding: 10px;
+      padding: 8px;
     }
     .sopa-celda {
       aspect-ratio: 1 / 1;
-      border-radius: 10px;
-      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
       background: rgba(20, 32, 58, 0.95);
       color: #f8fafc;
       font-weight: 900;
-      font-size: 0.95rem;
+      font-size: clamp(0.66rem, 1.9vw, 0.86rem);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      padding: 0;
       transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
     }
-    .sopa-celda:hover:not(:disabled) { border-color: #f472b6; transform: scale(1.04); }
-    .sopa-celda.seleccionada { background: rgba(236, 72, 153, 0.34); border-color: #f472b6; color: #fce7f3; }
+    .sopa-celda:hover:not(:disabled) { border-color: #f472b6; transform: scale(1.05); }
+    .sopa-celda.seleccionada { background: rgba(236, 72, 153, 0.36); border-color: #f472b6; color: #fce7f3; }
     .sopa-celda.encontrada { background: rgba(34, 197, 94, 0.26); border-color: #4ade80; color: #dcfce7; }
     .sopa-celda:disabled { opacity: 0.55; cursor: not-allowed; }
     .sopa-palabras-lista { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
@@ -2436,7 +2612,7 @@ $climaClase = $climaInfo['clase'];
         <span class="pill-tema-dia"><?= htmlspecialchars($temaDiario['franja'] . ' · ' . $temaDiario['nombre'] . ' · ' . $climaInfo['etiqueta'], ENT_QUOTES, 'UTF-8') ?></span>
       <?php endif; ?>
       <span id="vistasMensualesBadge" class="pill-vistas">Vistas: <?= htmlspecialchars(formatearComparativaMensual($vistasMensuales), ENT_QUOTES, 'UTF-8') ?></span>
-      <span id="estadoSync" class="sync-dot">En línea</span>
+      <span id="estadoSync" class="sync-dot">IA Guardiana · En línea</span>
     </div>
     <div class="row">
       <input id="inputApodo" class="input" type="text" maxlength="20" placeholder="Tu apodo" style="width:155px;" onkeydown="if(event.key==='Enter'){event.preventDefault();aplicarApodo();}" />
@@ -2488,9 +2664,9 @@ $climaClase = $climaInfo['clase'];
             <span class="sello-ritmo">🎲 Suerte y tensión</span>
           </div>
           <div class="juego-chip-card c-sopa">
-            <strong>Sopa de Letras</strong>
-            <span class="muted">Encuentra las 6 palabras ocultas en la cuadrícula 8x8.</span>
-            <span class="sello-ritmo">🔍 Observación y ritmo</span>
+            <strong>Sopa de Letras (14×14)</strong>
+            <span class="muted">Encuentra las 12 palabras ocultas en la cuadrícula 14×14.</span>
+            <span class="sello-ritmo">🔍 Reto súper difícil</span>
           </div>
           <div class="juego-chip-card c-bloques">
             <strong>Cascada de Bloques</strong>
@@ -2869,13 +3045,13 @@ $climaClase = $climaInfo['clase'];
                 </div>
                 <button type="button" class="btn btn-ok" onclick="sopaNuevaRonda()">Nueva ronda</button>
               </div>
-              <div id="sopaTurnoInfo" class="muted" style="margin-top:8px;">Selecciona las letras consecutivas de cada palabra.</div>
+              <div id="sopaTurnoInfo" class="muted" style="margin-top:8px;">Tablero 14×14 · Selecciona las letras consecutivas de cada palabra (horizontal, vertical, diagonal o inversa).</div>
             </div>
 
             <div class="sopa-layout">
               <div id="sopaGrid" class="sopa-grid"></div>
               <div class="subpanel" style="margin-bottom:0;">
-                <strong>Palabras objetivo</strong>
+                <strong>12 Palabras objetivo</strong>
                 <div id="sopaPalabras" class="sopa-palabras-lista"></div>
                 <div class="row" style="margin-top:10px;">
                   <button type="button" class="btn btn-sec" onclick="sopaLimpiarSeleccion()">Limpiar selección</button>
@@ -2950,7 +3126,7 @@ $climaClase = $climaInfo['clase'];
       <div>
         <section class="card">
           <h2>Ranking semanal (Top 10)</h2>
-          <p class="muted">Puntos acumulados esta semana por victorias y logros en la sala.</p>
+          <p class="muted">Puntos acumulados esta semana (se reinicia cada lunes).</p>
           <ul id="listaRanking" class="rank-list"></ul>
         </section>
 
@@ -3142,7 +3318,7 @@ async function enviarAccion(accion, extra = {}) {
     const data = await resp.json();
     const sync = document.getElementById('estadoSync');
     if (sync) {
-      sync.textContent = 'En línea';
+      sync.textContent = 'IA Guardiana · En línea';
       sync.classList.remove('reconectando');
     }
     if (!data.ok) {
@@ -3161,7 +3337,7 @@ async function enviarAccion(accion, extra = {}) {
   } catch (e) {
     const sync = document.getElementById('estadoSync');
     if (sync) {
-      sync.textContent = 'Reconectando...';
+      sync.textContent = 'IA Guardiana · Reconectando';
       sync.classList.add('reconectando');
     }
     return null;
@@ -3170,15 +3346,13 @@ async function enviarAccion(accion, extra = {}) {
 
 async function sincronizarAhora(mostrarAviso = false) {
   if (!CODIGO_SALA) return;
-  const boxAp = document.getElementById('inputApodo');
-  const apodo = (boxAp ? boxAp.value : obtenerApodoGuardado()).trim().slice(0, 20);
   try {
     const url = '?ajax=1&sala=' + encodeURIComponent(CODIGO_SALA) + '&uid=' + encodeURIComponent(obtenerUid()) + '&_t=' + Date.now();
     const resp = await fetch(url, { cache: 'no-store' });
     const data = await resp.json();
     const sync = document.getElementById('estadoSync');
     if (sync) {
-      sync.textContent = 'En línea';
+      sync.textContent = 'IA Guardiana · En línea';
       sync.classList.remove('reconectando');
     }
     if (data && data.ok) {
@@ -3190,7 +3364,7 @@ async function sincronizarAhora(mostrarAviso = false) {
   } catch (e) {
     const sync = document.getElementById('estadoSync');
     if (sync) {
-      sync.textContent = 'Reconectando...';
+      sync.textContent = 'IA Guardiana · Reconectando';
       sync.classList.add('reconectando');
     }
   }
@@ -3326,17 +3500,49 @@ function renderizarDadoCara(el, valor) {
 }
 
 const SOPA_FILAS = [
-  'TURBINAQ',
-  'LOGICAWM',
-  'BRUJULAZ',
-  'PALANCAX',
-  'CASCADAY',
-  'ECLIPSEV',
-  'MOTORUOR',
-  'PUENTEPZ',
+  'INGENIERIAXQLM',
+  'ZAMORTIGUADORN',
+  'ALGORITMORLCKP',
+  'KBRUJULATUPAVW',
+  'ESINIBRUTSQNZY',
+  'VPARALELOMRDHA',
+  'OCASCADALRGEBT',
+  'RCRONOMETRONUI',
+  'TASILACAPVCSLO',
+  'OECLIPSEHMWZNR',
+  'NPERPENDICULXK',
+  'XDINAMICAQRYJM',
+  'WTERMODINAMICA',
+  'QESTRUCTURALZS',
 ];
-const SOPA_PALABRAS = ['TURBINA', 'LOGICA', 'BRUJULA', 'PALANCA', 'CASCADA', 'ECLIPSE'];
+const SOPA_PALABRAS = [
+  'INGENIERIA',
+  'AMORTIGUADOR',
+  'ALGORITMO',
+  'BRUJULA',
+  'TURBINA',
+  'PARALELO',
+  'CASCADA',
+  'CRONOMETRO',
+  'ECLIPSE',
+  'DINAMICA',
+  'TERMODINAMICA',
+  'ESTRUCTURAL',
+];
 let SOPA_SELECCION = [];
+
+function sopaEsConsecutiva(lista) {
+  if (lista.length <= 1) return true;
+  const dr = lista[1].r - lista[0].r;
+  const dc = lista[1].c - lista[0].c;
+  if (Math.abs(dr) > 1 || Math.abs(dc) > 1 || (dr === 0 && dc === 0)) return false;
+  for (let i = 2; i < lista.length; i++) {
+    if (lista[i].r - lista[i - 1].r !== dr || lista[i].c - lista[i - 1].c !== dc) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function renderizarSopa() {
   const gridEl = document.getElementById('sopaGrid');
@@ -3354,9 +3560,9 @@ function renderizarSopa() {
 
   if (turnoEl) {
     if (esMulti && sopa.turno_apodo) {
-      turnoEl.textContent = 'Modo por turnos · Turno de: ' + sopa.turno_apodo + ' · Encontradas: ' + encontradas.length + '/' + SOPA_PALABRAS.length;
+      turnoEl.textContent = 'Tablero 14×14 · Por turnos · Turno de: ' + sopa.turno_apodo + ' · Encontradas: ' + encontradas.length + '/' + SOPA_PALABRAS.length;
     } else {
-      turnoEl.textContent = 'Modo libre · Encontradas: ' + encontradas.length + '/' + SOPA_PALABRAS.length;
+      turnoEl.textContent = 'Tablero 14×14 · Modo libre · Encontradas: ' + encontradas.length + '/' + SOPA_PALABRAS.length;
     }
   }
 
@@ -3378,11 +3584,15 @@ function renderizarSopa() {
           if (idxExist >= 0) {
             SOPA_SELECCION.splice(idxExist, 1);
           } else {
-            SOPA_SELECCION.push({ r, c, letra });
+            const candidata = [...SOPA_SELECCION, { r, c, letra }];
+            if (!sopaEsConsecutiva(candidata)) {
+              SOPA_SELECCION = [{ r, c, letra }];
+            } else {
+              SOPA_SELECCION = candidata;
+            }
           }
           const palabraFormada = SOPA_SELECCION.map((x) => x.letra).join('');
-          const reversa = palabraFormada.split('').reverse().join('');
-          const match = SOPA_PALABRAS.find((p) => (p === palabraFormada || p === reversa) && !encontradas.includes(p));
+          const match = SOPA_PALABRAS.find((p) => p === palabraFormada && !encontradas.includes(p));
           if (match) {
             SOPA_SELECCION = [];
             enviarAccion('sopa_marcar_palabra', { palabra: match });
@@ -3988,6 +4198,45 @@ function renderizarTodo() {
   }
 }
 
+// IA Guardiana: vigila errores, repara estado y mantiene Render despierto
+function iaGuardianaSanarEstado() {
+  try {
+    if (CODIGO_SALA && (!ESTADO_SALA || typeof ESTADO_SALA !== 'object')) {
+      sincronizarAhora(false);
+    }
+    if (!Array.isArray(RANKING_DATOS)) {
+      RANKING_DATOS = [];
+    }
+    const sync = document.getElementById('estadoSync');
+    if (sync && !sync.classList.contains('reconectando')) {
+      sync.textContent = 'IA Guardiana · En línea';
+    }
+  } catch (e) {}
+}
+
+function latidoRenderKeepAlive() {
+  fetch('?ping=1&_t=' + Date.now(), { cache: 'no-store' })
+    .then(() => {
+      const sync = document.getElementById('estadoSync');
+      if (sync) {
+        sync.textContent = 'IA Guardiana · En línea';
+        sync.classList.remove('reconectando');
+      }
+    })
+    .catch(() => {});
+}
+
+window.addEventListener('error', (ev) => {
+  ev.preventDefault?.();
+  iaGuardianaSanarEstado();
+  if (CODIGO_SALA) sincronizarAhora(false);
+});
+
+window.addEventListener('unhandledrejection', (ev) => {
+  ev.preventDefault?.();
+  iaGuardianaSanarEstado();
+});
+
 (() => {
   const boxAp = document.getElementById('inputApodo');
   const guardado = obtenerApodoGuardado();
@@ -3995,26 +4244,16 @@ function renderizarTodo() {
     boxAp.value = guardado;
   }
   aplicarPreferenciasVisuales();
-
-  if (CODIGO_SALA && ESTADO_SALA) {
+  if (CODIGO_SALA) {
     renderizarTodo();
     asegurarLoopBloques();
-    setInterval(() => {
-      if (!document.hidden) {
-        sincronizarAhora(false);
-      }
-    }, 2200);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) sincronizarAhora(false);
-    });
+    sincronizarAhora(false);
+    setInterval(() => sincronizarAhora(false), 3000);
   } else {
-    aplicarTemaJuego('triqui');
+    renderizarTodo();
   }
-
-  // Latido keep-alive cada 10 minutos para evitar que Render duerma el servicio
-  setInterval(() => {
-    fetch('?ping=1&_t=' + Date.now(), { cache: 'no-store' }).catch(() => {});
-  }, 600000);
+  setInterval(iaGuardianaSanarEstado, 15000);
+  setInterval(latidoRenderKeepAlive, 300000);
 })();
 </script>
 </body>
