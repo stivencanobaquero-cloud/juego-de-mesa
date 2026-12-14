@@ -319,6 +319,18 @@ function resolverRutaPromo(): string
     return RUTAS_PROMOS[0];
 }
 
+function limpiarNombreMedia(string $raw, string $fallback): string
+{
+    $limpio = trim(preg_replace('/[\x00-\x1F\x7F]+/u', '', $raw) ?? '');
+    if ($limpio === '') {
+        return $fallback;
+    }
+    if (function_exists('mb_substr')) {
+        return mb_substr($limpio, 0, 48, 'UTF-8');
+    }
+    return substr($limpio, 0, 48);
+}
+
 function cargarPromocionesYDirectorio(): array
 {
     $rutaActiva = resolverRutaPromo();
@@ -365,6 +377,9 @@ function cargarPromocionesYDirectorio(): array
         }
     }
 
+    $nombresImagenBase = is_array($rawData['nombres_imagenes'] ?? null) ? $rawData['nombres_imagenes'] : [];
+    $nombresVideoBase = is_array($rawData['nombres_videos'] ?? null) ? $rawData['nombres_videos'] : [];
+
     foreach ($fuentesPromos as $p) {
         $ins = trim((string) ($p['insignia'] ?? $p['etiqueta'] ?? ''));
         $sub = trim((string) ($p['subtitulo'] ?? ''));
@@ -372,22 +387,71 @@ function cargarPromocionesYDirectorio(): array
         $txt = trim((string) ($p['texto'] ?? $p['descripcion'] ?? ''));
         $url = trim((string) ($p['url'] ?? $p['enlace'] ?? ''));
         $cta = trim((string) ($p['boton'] ?? $p['cta'] ?? ''));
-        $vid = trim((string) ($p['video'] ?? ''));
 
+        $titulosImg = is_array($p['nombres_imagenes'] ?? null) ? $p['nombres_imagenes'] : (is_array($p['titulos_imagenes'] ?? null) ? $p['titulos_imagenes'] : $nombresImagenBase);
         $imgs = [];
         if (is_array($p['imagenes'] ?? null)) {
-            foreach ($p['imagenes'] as $im) {
-                if (is_string($im) && trim($im) !== '') {
-                    $imgs[] = trim($im);
+            foreach ($p['imagenes'] as $idx => $im) {
+                if (is_array($im)) {
+                    $srcIm = trim((string) ($im['src'] ?? $im['url'] ?? $im['imagen'] ?? ''));
+                    $nomIm = limpiarNombreMedia((string) ($im['nombre'] ?? $im['titulo'] ?? $im['alt'] ?? ($titulosImg[$idx] ?? '')), 'Imagen ' . ($idx + 1));
+                    if ($srcIm !== '') {
+                        $imgs[] = ['src' => $srcIm, 'nombre' => $nomIm];
+                    }
+                } elseif (is_string($im) && trim($im) !== '') {
+                    $srcIm = trim($im);
+                    $nomIm = limpiarNombreMedia((string) ($titulosImg[$idx] ?? ($tit !== '' ? $tit . ' #' . ($idx + 1) : '')), 'Imagen ' . ($idx + 1));
+                    $imgs[] = ['src' => $srcIm, 'nombre' => $nomIm];
                 }
             }
         }
         $imgSingle = trim((string) ($p['imagen'] ?? ''));
-        if ($imgSingle !== '' && !in_array($imgSingle, $imgs, true)) {
-            $imgs[] = $imgSingle;
+        if ($imgSingle !== '') {
+            $existeSingle = false;
+            foreach ($imgs as $ex) {
+                if (($ex['src'] ?? '') === $imgSingle) {
+                    $existeSingle = true;
+                    break;
+                }
+            }
+            if (!$existeSingle) {
+                $nomSingle = limpiarNombreMedia((string) ($p['nombre_imagen'] ?? $p['titulo_imagen'] ?? ($tit !== '' ? $tit : '')), 'Imagen');
+                array_unshift($imgs, ['src' => $imgSingle, 'nombre' => $nomSingle]);
+            }
         }
 
-        $tieneContenido = ($ins !== '' || $sub !== '' || $tit !== '' || $txt !== '' || $url !== '' || $vid !== '' || !empty($imgs));
+        $titulosVid = is_array($p['nombres_videos'] ?? null) ? $p['nombres_videos'] : $nombresVideoBase;
+        $videos = [];
+        if (is_array($p['videos'] ?? null)) {
+            foreach ($p['videos'] as $vIdx => $vd) {
+                if (is_array($vd)) {
+                    $srcVd = trim((string) ($vd['src'] ?? $vd['url'] ?? $vd['video'] ?? ''));
+                    $nomVd = limpiarNombreMedia((string) ($vd['nombre'] ?? $vd['titulo'] ?? ($titulosVid[$vIdx] ?? '')), 'Video ' . ($vIdx + 1));
+                    if ($srcVd !== '') {
+                        $videos[] = ['src' => $srcVd, 'nombre' => $nomVd];
+                    }
+                } elseif (is_string($vd) && trim($vd) !== '') {
+                    $nomVd = limpiarNombreMedia((string) ($titulosVid[$vIdx] ?? ($tit !== '' ? $tit . ' (Video ' . ($vIdx + 1) . ')' : '')), 'Video ' . ($vIdx + 1));
+                    $videos[] = ['src' => trim($vd), 'nombre' => $nomVd];
+                }
+            }
+        }
+        $vidSingle = trim((string) ($p['video'] ?? ''));
+        if ($vidSingle !== '') {
+            $existeVid = false;
+            foreach ($videos as $exV) {
+                if (($exV['src'] ?? '') === $vidSingle) {
+                    $existeVid = true;
+                    break;
+                }
+            }
+            if (!$existeVid) {
+                $nomVidSingle = limpiarNombreMedia((string) ($p['nombre_video'] ?? $p['titulo_video'] ?? ($tit !== '' ? $tit . ' (Video)' : '')), 'Video');
+                array_unshift($videos, ['src' => $vidSingle, 'nombre' => $nomVidSingle]);
+            }
+        }
+
+        $tieneContenido = ($ins !== '' || $sub !== '' || $tit !== '' || $txt !== '' || $url !== '' || !empty($videos) || !empty($imgs));
         if (!$tieneContenido) {
             continue;
         }
@@ -400,7 +464,7 @@ function cargarPromocionesYDirectorio(): array
             'url' => $url,
             'boton' => $cta,
             'imagenes' => $imgs,
-            'video' => $vid,
+            'videos' => $videos,
         ];
     }
 
@@ -1983,52 +2047,53 @@ $promoExterna = cargarPromocionesYDirectorio();
   <title>Arena Multijugador — Juegos en Tiempo Real</title>
   <style>
     :root {
-      --bg-a: #070d1b;
-      --bg-b: #0e1931;
-      --card: rgba(15, 24, 44, 0.86);
-      --card-elev: rgba(21, 34, 62, 0.92);
-      --line: rgba(148, 163, 184, 0.24);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg-a: #060b16;
+      --bg-b: #0c162b;
+      --card: rgba(12, 20, 38, 0.88);
+      --card-elev: rgba(18, 29, 54, 0.94);
+      --line: rgba(148, 163, 184, 0.28);
+      --line-strong: rgba(248, 250, 252, 0.22);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
       --accent: #38bdf8;
       --accent-2: #a855f7;
       --ok: #22c55e;
       --amber: #f59e0b;
+      --crimson: #e11d48;
       --danger: #ef4444;
-      --juego-halo: rgba(56, 189, 248, 0.16);
-      --juego-borde: rgba(56, 189, 248, 0.42);
+      --juego-halo: rgba(56, 189, 248, 0.14);
+      --juego-borde: rgba(56, 189, 248, 0.48);
     }
-    body.clima-despejado { --bg-a: #081529; --bg-b: #102a4c; }
-    body.clima-soleado { --bg-a: #181427; --bg-b: #2c1e3b; }
-    body.clima-bruma { --bg-a: #191329; --bg-b: #2c1c42; }
-    body.clima-noche { --bg-a: #050914; --bg-b: #0b1429; }
+    body.clima-despejado { --bg-a: #071324; --bg-b: #0e2442; }
+    body.clima-soleado { --bg-a: #161224; --bg-b: #281b36; }
+    body.clima-bruma { --bg-a: #161124; --bg-b: #27193b; }
+    body.clima-noche { --bg-a: #040711; --bg-b: #091124; }
     body.piel-esmeralda { --accent: #10b981; --accent-2: #06b6d4; }
     body.piel-carmin { --accent: #f43f5e; --accent-2: #f59e0b; }
-    body.tema-triqui { --juego-halo: rgba(56, 189, 248, 0.18); --juego-borde: rgba(56, 189, 248, 0.45); }
-    body.tema-ahorcado { --juego-halo: rgba(245, 158, 11, 0.18); --juego-borde: rgba(245, 158, 11, 0.45); }
-    body.tema-ppt { --juego-halo: rgba(168, 85, 247, 0.18); --juego-borde: rgba(168, 85, 247, 0.45); }
-    body.tema-dados { --juego-halo: rgba(34, 197, 94, 0.18); --juego-borde: rgba(34, 197, 94, 0.45); }
-    body.tema-sopa { --juego-halo: rgba(236, 72, 153, 0.18); --juego-borde: rgba(236, 72, 153, 0.45); }
-    body.tema-bloques { --juego-halo: rgba(99, 102, 241, 0.2); --juego-borde: rgba(99, 102, 241, 0.48); }
-    body.tema-ajedrez { --juego-halo: rgba(20, 184, 166, 0.18); --juego-borde: rgba(20, 184, 166, 0.46); }
+    body.tema-triqui { --juego-halo: rgba(56, 189, 248, 0.14); --juego-borde: rgba(56, 189, 248, 0.5); }
+    body.tema-ahorcado { --juego-halo: rgba(245, 158, 11, 0.14); --juego-borde: rgba(245, 158, 11, 0.5); }
+    body.tema-ppt { --juego-halo: rgba(168, 85, 247, 0.14); --juego-borde: rgba(168, 85, 247, 0.5); }
+    body.tema-dados { --juego-halo: rgba(34, 197, 94, 0.14); --juego-borde: rgba(34, 197, 94, 0.5); }
+    body.tema-sopa { --juego-halo: rgba(236, 72, 153, 0.14); --juego-borde: rgba(236, 72, 153, 0.5); }
+    body.tema-bloques { --juego-halo: rgba(99, 102, 241, 0.15); --juego-borde: rgba(99, 102, 241, 0.52); }
+    body.tema-ajedrez { --juego-halo: rgba(20, 184, 166, 0.14); --juego-borde: rgba(20, 184, 166, 0.5); }
     body.alto-contraste {
-      --card: rgba(8, 12, 22, 0.97);
-      --card-elev: rgba(14, 21, 38, 0.99);
-      --line: rgba(248, 250, 252, 0.36);
-      --muted: #cbd5e1;
+      --card: rgba(7, 11, 20, 0.96);
+      --card-elev: rgba(13, 20, 36, 0.98);
+      --line: rgba(248, 250, 252, 0.44);
+      --muted: #e2e8f0;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
       color: var(--text);
-      background:
-        radial-gradient(circle at 15% 12%, var(--juego-halo), transparent 44%),
-        radial-gradient(circle at 86% 46%, rgba(168, 85, 247, 0.14), transparent 48%),
-        linear-gradient(155deg, var(--bg-a), var(--bg-b));
+      background-color: var(--bg-a);
       min-height: 100vh;
       overflow-x: hidden;
       font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
     }
     #lienzoMundo {
       position: fixed;
@@ -2037,49 +2102,57 @@ $promoExterna = cargarPromocionesYDirectorio();
       height: 100vh;
       z-index: 0;
       pointer-events: none;
-      opacity: 0.78;
+      opacity: 1;
     }
-    body.alto-contraste #lienzoMundo { opacity: 0.35; }
-    .wrap { position: relative; z-index: 4; max-width: 1180px; margin: 0 auto; padding: 18px 16px 52px; }
+    .wrap { position: relative; z-index: 4; max-width: 1180px; margin: 0 auto; padding: 18px 16px 56px; }
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 12px; background: var(--card); border: 1px solid var(--line);
-      border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; backdrop-filter: blur(10px);
+      border-radius: 16px; padding: 12px 16px; margin-bottom: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     }
     .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-    .brand-title { font-weight: 800; font-size: 1.08rem; }
+    .brand-title { font-weight: 850; font-size: 1.1rem; letter-spacing: -0.01em; }
     .pill-creator, .pill-tema-dia, .pill-vistas, .pill-mundo, .sync-dot {
       font-size: 0.76rem; padding: 4px 10px; border-radius: 999px;
-      border: 1px solid var(--line); background: rgba(15, 23, 42, 0.72); color: #e2e8f0;
+      border: 1px solid var(--line); background: rgba(10, 17, 32, 0.85); color: #f1f5f9;
+      font-weight: 600;
     }
-    .pill-mundo { border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
-    .sync-dot.reconectando { border-color: rgba(245, 158, 11, 0.6); color: #fde68a; }
+    .pill-mundo { border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe; }
+    .sync-dot.reconectando { border-color: rgba(245, 158, 11, 0.7); color: #fef08a; }
     .card {
+      position: relative;
       background: var(--card); border: 1px solid var(--juego-borde); border-radius: 18px;
-      padding: 18px; margin-bottom: 16px; backdrop-filter: blur(12px);
-      box-shadow: 0 14px 32px rgba(2, 6, 23, 0.36);
+      padding: 18px; margin-bottom: 16px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
+      overflow: hidden;
     }
     .card.destello-impacto { animation: destelloVictoria 0.55s ease; }
     @keyframes destelloVictoria {
-      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
-      100% { box-shadow: 0 14px 32px rgba(2, 6, 23, 0.36); }
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); }
+      100% { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38); }
     }
     .card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-    h1 { margin: 0 0 4px; font-size: 1.38rem; font-weight: 800; }
-    h2 { margin: 0 0 6px; font-size: 1.12rem; font-weight: 750; }
-    .muted { color: var(--muted); font-size: 0.88rem; }
+    h1 { margin: 0 0 4px; font-size: 1.4rem; font-weight: 850; letter-spacing: -0.015em; }
+    h2 { margin: 0 0 6px; font-size: 1.14rem; font-weight: 800; }
+    .muted { color: var(--muted); font-size: 0.88rem; line-height: 1.4; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .subpanel { background: var(--card-elev); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; }
+    .subpanel {
+      background: var(--card-elev); border: 1px solid var(--line);
+      border-radius: 14px; padding: 12px 14px; margin-bottom: 14px;
+    }
     .input {
-      background: rgba(9, 15, 29, 0.88); color: var(--text); border: 1px solid var(--line);
+      background: rgba(7, 12, 24, 0.92); color: var(--text); border: 1px solid var(--line);
       border-radius: 10px; padding: 9px 12px; font-size: 0.9rem; outline: none;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
-    .input:focus { border-color: var(--accent); }
+    .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22); }
     .btn {
-      border: 1px solid transparent; border-radius: 10px; padding: 9px 14px;
-      font-size: 0.88rem; font-weight: 700; cursor: pointer; color: #fff; text-decoration: none;
-      display: inline-flex; align-items: center; gap: 6px; transition: transform 0.1s ease, opacity 0.15s ease;
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; padding: 9px 14px;
+      font-size: 0.88rem; font-weight: 750; cursor: pointer; color: #fff; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 6px; transition: transform 0.1s ease, opacity 0.15s ease, filter 0.14s ease;
     }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); }
     .btn:active:not(:disabled) { transform: scale(0.97); }
     .btn:disabled { opacity: 0.42; cursor: not-allowed; }
     .btn-primary { background: linear-gradient(135deg, #0284c7, var(--accent)); color: #05111d; }
@@ -2088,16 +2161,18 @@ $promoExterna = cargarPromocionesYDirectorio();
     .btn-violet { background: linear-gradient(135deg, #7e22ce, #a855f7); }
     .btn-pink { background: linear-gradient(135deg, #db2777, #ec4899); }
     .btn-teal { background: linear-gradient(135deg, #0d9488, #14b8a6); color: #031614; }
-    .btn-sec { background: rgba(30, 41, 59, 0.88); border-color: var(--line); color: var(--text); }
+    .btn-sec { background: rgba(30, 41, 59, 0.92); border-color: var(--line); color: var(--text); }
     .alert-err {
-      background: rgba(153, 27, 27, 0.88); border: 1px solid rgba(248, 113, 113, 0.65);
-      color: #fef2f2; padding: 11px 14px; border-radius: 12px; margin-bottom: 14px; font-weight: 600;
+      background: rgba(153, 27, 27, 0.94); border: 1px solid rgba(248, 113, 113, 0.7);
+      color: #fef2f2; padding: 11px 14px; border-radius: 12px; margin-bottom: 14px; font-weight: 700;
     }
-    .juegos-pizarra { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .juegos-pizarra { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 11px; }
     .juego-chip-card {
-      background: rgba(10, 17, 33, 0.78); border: 1px solid var(--line); border-radius: 12px;
-      padding: 12px; display: flex; flex-direction: column; gap: 5px;
+      background: rgba(9, 15, 29, 0.88); border: 1px solid var(--line); border-radius: 13px;
+      padding: 13px; display: flex; flex-direction: column; gap: 6px;
+      transition: transform 0.14s ease, border-color 0.14s ease;
     }
+    .juego-chip-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
     .juego-chip-card.c-triqui { border-top: 3px solid #38bdf8; }
     .juego-chip-card.c-ahorcado { border-top: 3px solid #f59e0b; }
     .juego-chip-card.c-ppt { border-top: 3px solid #a855f7; }
@@ -2105,69 +2180,118 @@ $promoExterna = cargarPromocionesYDirectorio();
     .juego-chip-card.c-sopa { border-top: 3px solid #ec4899; }
     .juego-chip-card.c-bloques { border-top: 3px solid #6366f1; }
     .juego-chip-card.c-ajedrez { border-top: 3px solid #14b8a6; }
-    .sello-ritmo { align-self: flex-start; margin-top: auto; font-size: 0.74rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.14); }
-    .directorio-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-    .dir-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
-    .dir-card { background: rgba(10, 17, 34, 0.82); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
-    .dir-nombre { font-weight: 800; font-size: 0.98rem; color: #f8fafc; }
-    .dir-cat { font-size: 0.74rem; color: #7dd3fc; font-weight: 700; }
-    .dir-dato { font-size: 0.82rem; color: var(--muted); }
-    .promo-box { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .promo-item { background: linear-gradient(120deg, rgba(245, 158, 11, 0.11), rgba(56, 189, 248, 0.08)); border: 1px solid rgba(251, 191, 36, 0.36); border-radius: 14px; padding: 13px 15px; }
-    .ad-tag { display: inline-block; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.2); color: #fde68a; margin-bottom: 6px; }
-    .promo-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-    .promo-media-grupo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .promo-img { width: 96px; height: 68px; object-fit: cover; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.22); cursor: zoom-in; }
-    .promo-vid { width: 140px; height: 82px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.22); background: #000; }
+    .juego-nombre { font-size: 0.98rem; font-weight: 800; color: #f8fafc; }
+    .sello-ritmo {
+      align-self: flex-start; margin-top: auto; font-size: 0.74rem; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); color: #e2e8f0;
+    }
+    .directorio-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .dir-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 11px; margin-top: 10px; }
+    .dir-card {
+      background: rgba(9, 15, 30, 0.9); border: 1px solid var(--line);
+      border-left: 3px solid var(--crimson); border-radius: 12px; padding: 12px 13px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .dir-nombre { font-weight: 850; font-size: 1rem; color: #ffffff; }
+    .dir-cat { font-size: 0.76rem; color: #7dd3fc; font-weight: 700; text-transform: lowercase; }
+    .dir-dato { font-size: 0.83rem; color: var(--muted); }
+    .promo-box { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .promo-item {
+      background: linear-gradient(125deg, rgba(15, 23, 42, 0.94), rgba(24, 34, 58, 0.92));
+      border: 1px solid rgba(251, 191, 36, 0.42); border-radius: 15px; padding: 14px 16px;
+    }
+    .ad-tag {
+      display: inline-block; font-size: 0.73rem; font-weight: 850; letter-spacing: 0.04em;
+      text-transform: uppercase; padding: 3px 9px; border-radius: 999px;
+      background: rgba(251, 191, 36, 0.22); color: #fde047; margin-bottom: 6px;
+    }
+    .promo-fila { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; }
+    .promo-media-grupo { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+    .media-tarjeta {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      background: rgba(7, 12, 24, 0.78); border: 1px solid var(--line);
+      border-radius: 11px; padding: 6px; max-width: 164px;
+    }
+    .media-nombre-encima {
+      width: 100%; font-size: 0.74rem; font-weight: 750; color: #f8fafc;
+      text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      padding: 1px 4px;
+    }
+    .promo-img {
+      width: 106px; height: 74px; object-fit: cover; border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.24); cursor: zoom-in;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .promo-img:hover { transform: scale(1.03); border-color: #fde047; }
+    .promo-vid {
+      width: 148px; height: 86px; border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.24); background: #000; cursor: zoom-in;
+    }
+    .btn-ver-media {
+      width: 100%; padding: 3px 6px; font-size: 0.71rem; font-weight: 700;
+      border-radius: 6px; border: 1px solid var(--line); background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0; cursor: pointer;
+    }
+    .btn-ver-media:hover { border-color: var(--accent); color: #ffffff; }
     .grid-main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr); gap: 16px; align-items: start; }
     @media (max-width: 900px) { .grid-main { grid-template-columns: 1fr; } }
-    .badge-apertura { font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.42); color: #bae6fd; }
+    .badge-apertura {
+      font-size: 0.78rem; font-weight: 750; padding: 4px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18); border: 1px solid rgba(56, 189, 248, 0.48); color: #e0f2fe;
+    }
     .roles-bar, .relojes-infinito { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-    .rol-card, .reloj-bando { background: rgba(11, 18, 34, 0.82); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+    .rol-card, .reloj-bando { background: rgba(10, 17, 32, 0.88); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
     .rol-card.activo { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-    .reloj-bando { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+    .reloj-bando { display: flex; justify-content: space-between; align-items: center; font-weight: 750; }
     .reloj-tiempo { font-size: 1.15rem; color: #7dd3fc; }
     .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
-    .score-box { background: rgba(11, 18, 34, 0.82); border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; }
+    .score-box { background: rgba(10, 17, 32, 0.88); border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; }
     .score-box.j1 { border-bottom: 3px solid #38bdf8; }
     .score-box.emp { border-bottom: 3px solid #94a3b8; }
     .score-box.j2 { border-bottom: 3px solid #f472b6; }
     .score-box .lbl { font-size: 0.78rem; color: var(--muted); }
-    .score-box .val { font-size: 1.4rem; font-weight: 800; margin-top: 2px; }
-    .aviso-turno { text-align: center; font-weight: 700; padding: 10px 12px; border-radius: 12px; background: rgba(30, 41, 59, 0.75); border: 1px solid var(--line); margin-bottom: 12px; }
-    .banner-estado { text-align: center; font-weight: 800; padding: 11px 14px; border-radius: 12px; background: rgba(34, 197, 94, 0.18); border: 1px solid rgba(34, 197, 94, 0.55); color: #dcfce7; margin-bottom: 12px; }
+    .score-box .val { font-size: 1.45rem; font-weight: 850; margin-top: 2px; }
+    .aviso-turno {
+      text-align: center; font-weight: 750; padding: 10px 12px; border-radius: 12px;
+      background: rgba(24, 35, 58, 0.9); border: 1px solid var(--line); margin-bottom: 12px;
+    }
+    .banner-estado {
+      text-align: center; font-weight: 800; padding: 11px 14px; border-radius: 12px;
+      background: rgba(22, 163, 74, 0.24); border: 1px solid rgba(74, 222, 128, 0.65);
+      color: #f0fdf4; margin-bottom: 12px;
+    }
     .triqui-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 360px; margin: 0 auto; }
     .celda-t {
       aspect-ratio: 1 / 1; border-radius: 14px; border: 1px solid var(--line);
-      background: rgba(11, 19, 36, 0.92); color: var(--text); font-size: 2.35rem; font-weight: 900;
+      background: rgba(9, 16, 32, 0.94); color: var(--text); font-size: 2.35rem; font-weight: 900;
       cursor: pointer; transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
     }
     .celda-t:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
     .celda-t:disabled { cursor: default; }
     .celda-t.ficha-x { color: #38bdf8; }
     .celda-t.ficha-o { color: #f472b6; }
-    .celda-t.ganadora { background: rgba(34, 197, 94, 0.22); border-color: #4ade80; box-shadow: 0 0 18px rgba(74, 222, 128, 0.35); }
+    .celda-t.ganadora { background: rgba(34, 197, 94, 0.24); border-color: #4ade80; box-shadow: 0 0 18px rgba(74, 222, 128, 0.35); }
     .ahorcado-stage { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 12px; }
     .ahorcado-body-part { display: none; stroke: #f8fafc; stroke-width: 3.5; stroke-linecap: round; fill: none; }
     .ahorcado-body-part.visible { display: inline; }
     .amenaza-barra { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 10px; max-width: 240px; }
-    .amenaza-seg { height: 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.24); }
+    .amenaza-seg { height: 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.25); }
     .amenaza-seg.activa-leve { background: #f59e0b; }
     .amenaza-seg.activa-alta { background: #ef4444; }
     .palabra-slots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-    .slot-let { width: 30px; height: 36px; border-bottom: 3px solid var(--amber); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem; }
+    .slot-let { width: 30px; height: 36px; border-bottom: 3px solid var(--amber); display: inline-flex; align-items: center; justify-content: center; font-weight: 850; font-size: 1.12rem; }
     .slot-espacio { width: 14px; }
     .letras-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 6px; }
-    .btn-letra { padding: 8px 0; border-radius: 8px; border: 1px solid var(--line); background: rgba(15, 23, 42, 0.9); color: var(--text); font-weight: 700; cursor: pointer; }
+    .btn-letra { padding: 8px 0; border-radius: 8px; border: 1px solid var(--line); background: rgba(12, 20, 38, 0.92); color: var(--text); font-weight: 750; cursor: pointer; }
     .btn-letra:disabled { opacity: 0.35; cursor: not-allowed; }
     .btn-letra.acierto { background: rgba(34, 197, 94, 0.28); border-color: #4ade80; opacity: 1; }
     .btn-letra.fallo { background: rgba(239, 68, 68, 0.28); border-color: #f87171; }
     .ppt-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
-    .btn-ppt { padding: 14px 10px; border-radius: 14px; border: 1px solid var(--line); background: rgba(15, 23, 42, 0.9); color: var(--text); font-size: 1rem; font-weight: 800; cursor: pointer; }
+    .btn-ppt { padding: 14px 10px; border-radius: 14px; border: 1px solid var(--line); background: rgba(12, 20, 38, 0.92); color: var(--text); font-size: 1rem; font-weight: 800; cursor: pointer; }
     .btn-ppt:hover:not(:disabled) { border-color: var(--accent-2); }
     .btn-ppt:disabled { opacity: 0.42; cursor: not-allowed; }
     .dados-arena { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .dado-panel { background: rgba(10, 17, 33, 0.85); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
+    .dado-panel { background: rgba(9, 15, 30, 0.88); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
     .dado-panel.turno-ahora { border-color: #22c55e; box-shadow: 0 0 0 1px #22c55e; }
     .dados-par { display: flex; justify-content: center; gap: 12px; margin: 10px 0; }
     .dado-cubo { width: 58px; height: 58px; border-radius: 12px; background: #f8fafc; color: #0f172a; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 7px; gap: 2px; }
@@ -2176,13 +2300,13 @@ $promoExterna = cargarPromocionesYDirectorio();
     .sopa-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(200px, 0.85fr); gap: 14px; align-items: start; }
     @media (max-width: 780px) { .sopa-layout { grid-template-columns: 1fr; } }
     .sopa-grid { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; touch-action: none; }
-    .sopa-celda { aspect-ratio: 1 / 1; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.25); background: rgba(11, 18, 34, 0.88); color: #f8fafc; font-weight: 800; font-size: 0.82rem; cursor: pointer; padding: 0; }
-    .sopa-celda.seleccionada { background: rgba(236, 72, 153, 0.45); border-color: #f472b6; }
+    .sopa-celda { aspect-ratio: 1 / 1; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(10, 17, 32, 0.92); color: #f8fafc; font-weight: 800; font-size: 0.82rem; cursor: pointer; padding: 0; }
+    .sopa-celda.seleccionada { background: rgba(236, 72, 153, 0.48); border-color: #f472b6; }
     .sopa-palabras-lista { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .sopa-tag { font-size: 0.78rem; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: rgba(30, 41, 59, 0.85); border: 1px solid var(--line); }
-    .sopa-tag.tachada { text-decoration: line-through; opacity: 0.55; background: rgba(34, 197, 94, 0.22); border-color: #4ade80; }
+    .sopa-tag { font-size: 0.78rem; font-weight: 750; padding: 4px 8px; border-radius: 8px; background: rgba(30, 41, 59, 0.88); border: 1px solid var(--line); }
+    .sopa-tag.tachada { text-decoration: line-through; opacity: 0.58; background: rgba(34, 197, 94, 0.24); border-color: #4ade80; }
     .bloques-wrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: start; justify-content: center; }
-    .bloques-tablero { display: grid; grid-template-columns: repeat(10, 24px); grid-template-rows: repeat(16, 24px); gap: 2px; background: rgba(6, 11, 23, 0.94); padding: 8px; border-radius: 12px; border: 1px solid var(--line); }
+    .bloques-tablero { display: grid; grid-template-columns: repeat(10, 24px); grid-template-rows: repeat(16, 24px); gap: 2px; background: rgba(6, 11, 23, 0.96); padding: 8px; border-radius: 12px; border: 1px solid var(--line); }
     .bloque-celda { width: 24px; height: 24px; border-radius: 4px; background: rgba(30, 41, 59, 0.35); }
     .bloque-celda.c1 { background: #38bdf8; }
     .bloque-celda.c2 { background: #facc15; }
@@ -2192,7 +2316,7 @@ $promoExterna = cargarPromocionesYDirectorio();
     .bloques-controles { display: flex; flex-direction: column; gap: 10px; max-width: 210px; }
     .pad-grid { display: grid; grid-template-columns: repeat(3, 46px); gap: 6px; }
     .ajedrez-wrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: start; }
-    .ajedrez-tablero { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; max-width: 400px; aspect-ratio: 1 / 1; border: 2px solid rgba(148, 163, 184, 0.45); border-radius: 10px; overflow: hidden; }
+    .ajedrez-tablero { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; max-width: 400px; aspect-ratio: 1 / 1; border: 2px solid rgba(148, 163, 184, 0.48); border-radius: 10px; overflow: hidden; }
     .casilla-aj { border: none; padding: 0; font-size: 1.75rem; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; }
     .casilla-aj.clara { background: #cbd5e1; }
     .casilla-aj.oscura { background: #334155; }
@@ -2200,25 +2324,26 @@ $promoExterna = cargarPromocionesYDirectorio();
     .casilla-aj.pieza-negra { color: #090d16; }
     .casilla-aj.seleccionada { outline: 3px solid #facc15; outline-offset: -3px; }
     .casilla-aj.destino-valido::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: rgba(16, 185, 129, 0.85); }
-    .casilla-aj.ultimo-mov { box-shadow: inset 0 0 0 3px rgba(56, 189, 248, 0.72); }
+    .casilla-aj.ultimo-mov { box-shadow: inset 0 0 0 3px rgba(56, 189, 248, 0.75); }
     .casilla-aj.en-jaque { background: rgba(239, 68, 68, 0.85) !important; }
     .casilla-aj.bloqueada-turno { cursor: not-allowed; }
-    .apuesta-placa { background: rgba(11, 18, 34, 0.84); border: 1px dashed rgba(245, 158, 11, 0.55); border-radius: 12px; padding: 10px 12px; font-weight: 700; color: #fde68a; }
+    .apuesta-placa { background: rgba(9, 15, 30, 0.88); border: 1px dashed rgba(245, 158, 11, 0.6); border-radius: 12px; padding: 10px 12px; font-weight: 750; color: #fde68a; }
     .rank-list, .hist-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
-    .rank-item, .hist-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(10, 17, 33, 0.78); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font-size: 0.86rem; }
-    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.65); }
-    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.55); }
-    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.55); }
+    .rank-item, .hist-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(9, 15, 30, 0.84); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font-size: 0.86rem; }
+    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.7); }
+    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.6); }
+    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.6); }
     .rank-jugador, .hist-texto { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
     .rank-metrica { display: inline-flex; align-items: center; gap: 8px; }
-    .rank-pts { font-weight: 800; color: #7dd3fc; }
-    .badge-juego { font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); color: #cbd5e1; white-space: nowrap; }
-    .lightbox-overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.88); z-index: 60; display: none; align-items: center; justify-content: center; padding: 18px; }
+    .rank-pts { font-weight: 850; color: #7dd3fc; }
+    .badge-juego { font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); color: #e2e8f0; white-space: nowrap; }
+    .lightbox-overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.9); z-index: 60; display: none; align-items: center; justify-content: center; padding: 18px; }
     .lightbox-overlay.abierto { display: flex; }
-    .lightbox-caja { position: relative; max-width: 760px; width: 100%; background: #0f172a; border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; }
+    .lightbox-caja { position: relative; max-width: 820px; width: 100%; background: #0f172a; border: 1px solid var(--line); border-radius: 16px; padding: 16px; text-align: center; }
     .lightbox-img { max-width: 100%; max-height: 75vh; border-radius: 10px; margin-bottom: 8px; }
-    .lightbox-cerrar { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line); background: rgba(15, 23, 42, 0.9); color: #fff; font-weight: 800; cursor: pointer; }
-    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px); background: rgba(15, 23, 42, 0.96); color: #f8fafc; border: 1px solid var(--accent); padding: 9px 16px; border-radius: 999px; font-size: 0.86rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; z-index: 70; }
+    .lightbox-vid { max-width: 100%; max-height: 75vh; width: 100%; border-radius: 10px; margin-bottom: 8px; background: #000; }
+    .lightbox-cerrar { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line); background: rgba(15, 23, 42, 0.92); color: #fff; font-weight: 850; cursor: pointer; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px); background: rgba(15, 23, 42, 0.96); color: #f8fafc; border: 1px solid var(--accent); padding: 9px 16px; border-radius: 999px; font-size: 0.86rem; font-weight: 750; opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; z-index: 70; }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   </style>
 </head>
@@ -2271,20 +2396,20 @@ $promoExterna = cargarPromocionesYDirectorio();
     <?php endif; ?>
 
     <?php if ($mostrarInicio || !$salaActual): ?>
-      <section class="card">
+      <section class="card" id="tarjetaInicioPrincipal">
         <h1>Crear o unirse a una sala multijugador</h1>
         <p class="muted">Crea una sala con código corto o entra con un código existente para jugar en tiempo real sin importar el internet o navegador.</p>
 
         <div class="subpanel" style="margin-top:12px;">
           <h2 style="margin-bottom:8px;">Juegos disponibles</h2>
           <div class="juegos-pizarra">
-            <div class="juego-chip-card c-triqui"><strong>Triqui</strong><span class="muted">Clásico 1v1, Reloj (2 min) y Vs IA con alternancia de quién abre.</span><span class="sello-ritmo">Partidas rápidas</span></div>
-            <div class="juego-chip-card c-ahorcado"><strong>Ahorcado</strong><span class="muted">Propón palabra y pista o reta con palabra aleatoria / de la IA.</span><span class="sello-ritmo">Deducción en grupo</span></div>
-            <div class="juego-chip-card c-ppt"><strong>Piedra, Papel o Tijera</strong><span class="muted">Duelo 1v1 o Vs IA con rotación de apertura por ronda.</span><span class="sello-ritmo">Reflejos rápidos</span></div>
-            <div class="juego-chip-card c-dados"><strong>Dados Duelo</strong><span class="muted">Dos dados por turno, suma más alta gana y alternancia de apertura.</span><span class="sello-ritmo">Suerte y tensión</span></div>
-            <div class="juego-chip-card c-sopa"><strong>Sopa de Letras (14×14)</strong><span class="muted">12 palabras ocultas con tachado instantáneo al completarlas.</span><span class="sello-ritmo">Reto súper difícil</span></div>
-            <div class="juego-chip-card c-bloques"><strong>Cascada de Bloques</strong><span class="muted">Gira, acomoda y limpia líneas completas en la sala.</span><span class="sello-ritmo">Precisión y reflejos</span></div>
-            <div class="juego-chip-card c-ajedrez"><strong>Ajedrez</strong><span class="muted">Jaque, jaque mate, ahogado, enroque, coronación y Vs IA.</span><span class="sello-ritmo">Estrategia completa</span></div>
+            <div class="juego-chip-card c-triqui"><div class="juego-nombre">Triqui</div><span class="muted">Clásico 1v1, Reloj (2 min) y Vs IA con alternancia de quién abre.</span><span class="sello-ritmo">Partidas rápidas</span></div>
+            <div class="juego-chip-card c-ahorcado"><div class="juego-nombre">Ahorcado</div><span class="muted">Propón palabra y pista o reta con palabra aleatoria / de la IA.</span><span class="sello-ritmo">Deducción en grupo</span></div>
+            <div class="juego-chip-card c-ppt"><div class="juego-nombre">Piedra, Papel o Tijera</div><span class="muted">Duelo 1v1 o Vs IA con rotación de apertura por ronda.</span><span class="sello-ritmo">Reflejos rápidos</span></div>
+            <div class="juego-chip-card c-dados"><div class="juego-nombre">Dados Duelo</div><span class="muted">Dos dados por turno, suma más alta gana y alternancia de apertura.</span><span class="sello-ritmo">Suerte y tensión</span></div>
+            <div class="juego-chip-card c-sopa"><div class="juego-nombre">Sopa de Letras (14×14)</div><span class="muted">12 palabras ocultas con tachado instantáneo al completarlas.</span><span class="sello-ritmo">Reto súper difícil</span></div>
+            <div class="juego-chip-card c-bloques"><div class="juego-nombre">Cascada de Bloques</div><span class="muted">Gira, acomoda y limpia líneas completas en la sala.</span><span class="sello-ritmo">Precisión y reflejos</span></div>
+            <div class="juego-chip-card c-ajedrez"><div class="juego-nombre">Ajedrez</div><span class="muted">Jaque, jaque mate, ahogado, enroque, coronación y Vs IA.</span><span class="sello-ritmo">Estrategia completa</span></div>
           </div>
         </div>
 
@@ -2317,7 +2442,7 @@ $promoExterna = cargarPromocionesYDirectorio();
           <input type="hidden" name="apodo" class="campo-apodo" value="" />
           <div class="row">
             <input class="input" type="text" name="codigo_ingreso" maxlength="8" placeholder="Código de sala (ej. A7K3M)"
-                   style="text-transform:uppercase; width:210px;" required />
+                   style="text-transform:uppercase; width:225px;" required />
             <button type="submit" class="btn btn-primary">Entrar a sala</button>
           </div>
         </form>
@@ -2363,25 +2488,43 @@ $promoExterna = cargarPromocionesYDirectorio();
                 $urlP = (string) ($promo['url'] ?? '');
                 $ctaP = (string) ($promo['boton'] ?? '');
                 $imgsP = is_array($promo['imagenes'] ?? null) ? $promo['imagenes'] : [];
-                $vidP = (string) ($promo['video'] ?? '');
+                $vidsP = is_array($promo['videos'] ?? null) ? $promo['videos'] : [];
                 $urlSeguraP = ($urlP !== '' && preg_match('#^https?://#i', $urlP)) ? $urlP : '';
               ?>
               <div class="promo-item">
                 <?php if ($insigniaP !== ''): ?><span class="ad-tag"><?= htmlspecialchars($insigniaP, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?>
                 <div class="promo-fila">
                   <div style="flex:1 1 240px;">
-                    <?php if ($tituloP !== ''): ?><div style="font-weight:800; font-size:1.03rem; margin-bottom:4px;"><?= htmlspecialchars($tituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-                    <?php if ($subtituloP !== ''): ?><div style="font-weight:700; font-size:0.88rem; color:#fde68a; margin-bottom:4px;"><?= htmlspecialchars($subtituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
+                    <?php if ($tituloP !== ''): ?><div style="font-weight:850; font-size:1.05rem; margin-bottom:4px;"><?= htmlspecialchars($tituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
+                    <?php if ($subtituloP !== ''): ?><div style="font-weight:750; font-size:0.88rem; color:#fde68a; margin-bottom:4px;"><?= htmlspecialchars($subtituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
                     <?php if ($textoP !== ''): ?><div class="muted"><?= htmlspecialchars($textoP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
                   </div>
-                  <?php if (!empty($imgsP) || $vidP !== ''): ?>
+                  <?php if (!empty($imgsP) || !empty($vidsP)): ?>
                     <div class="promo-media-grupo">
-                      <?php foreach ($imgsP as $imgOk): ?>
-                        <img src="<?= htmlspecialchars($imgOk, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($tituloP !== '' ? $tituloP : ($insigniaP !== '' ? $insigniaP : 'Promoción'), ENT_QUOTES, 'UTF-8') ?>" class="promo-img" loading="lazy" onclick="abrirLightbox(this.src, this.alt)" onerror="this.style.display='none'" />
+                      <?php foreach ($imgsP as $imgItem): ?>
+                        <?php
+                          $srcIm = (string) ($imgItem['src'] ?? '');
+                          $nomIm = (string) ($imgItem['nombre'] ?? 'Imagen');
+                        ?>
+                        <div class="media-tarjeta">
+                          <div class="media-nombre-encima" title="<?= htmlspecialchars($nomIm, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($nomIm, ENT_QUOTES, 'UTF-8') ?></div>
+                          <img src="<?= htmlspecialchars($srcIm, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($nomIm, ENT_QUOTES, 'UTF-8') ?>"
+                               class="promo-img" loading="lazy" onclick="abrirLightbox('imagen', this.src, <?= htmlspecialchars(json_encode($nomIm, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)" onerror="this.closest('.media-tarjeta').style.display='none'" />
+                          <button type="button" class="btn-ver-media" onclick="abrirLightbox('imagen', <?= htmlspecialchars(json_encode($srcIm, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($nomIm, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)">Ampliar</button>
+                        </div>
                       <?php endforeach; ?>
-                      <?php if ($vidP !== ''): ?>
-                        <video src="<?= htmlspecialchars($vidP, ENT_QUOTES, 'UTF-8') ?>" class="promo-vid" controls muted playsinline preload="metadata" onerror="this.style.display='none'"></video>
-                      <?php endif; ?>
+                      <?php foreach ($vidsP as $vidItem): ?>
+                        <?php
+                          $srcVd = (string) ($vidItem['src'] ?? '');
+                          $nomVd = (string) ($vidItem['nombre'] ?? 'Video');
+                        ?>
+                        <div class="media-tarjeta">
+                          <div class="media-nombre-encima" title="<?= htmlspecialchars($nomVd, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($nomVd, ENT_QUOTES, 'UTF-8') ?></div>
+                          <video src="<?= htmlspecialchars($srcVd, ENT_QUOTES, 'UTF-8') ?>" class="promo-vid" muted playsinline preload="metadata"
+                                 onclick="abrirLightbox('video', this.src, <?= htmlspecialchars(json_encode($nomVd, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)" onerror="this.closest('.media-tarjeta').style.display='none'"></video>
+                          <button type="button" class="btn-ver-media" onclick="abrirLightbox('video', <?= htmlspecialchars(json_encode($srcVd, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($nomVd, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)">Ampliar video</button>
+                        </div>
+                      <?php endforeach; ?>
                     </div>
                   <?php endif; ?>
                   <?php if ($urlSeguraP !== ''): ?>
@@ -2392,6 +2535,8 @@ $promoExterna = cargarPromocionesYDirectorio();
             <?php endforeach; ?>
           </div>
         <?php endif; ?>
+
+        <canvas id="lienzoSapitoInicio" aria-hidden="true" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2;"></canvas>
       </section>
     <?php else: ?>
       <div class="grid-main">
@@ -2502,7 +2647,7 @@ $promoExterna = cargarPromocionesYDirectorio();
                 </svg>
                 <div style="flex:1 1 220px;">
                   <div id="ahMeta" class="muted">Sin partida activa.</div>
-                  <div id="ahPista" style="margin-top:4px; font-weight:700; color:#fde68a;"></div>
+                  <div id="ahPista" style="margin-top:4px; font-weight:750; color:#fde68a;"></div>
                   <div class="amenaza-barra" aria-hidden="true">
                     <?php for ($s = 0; $s < 6; $s++): ?>
                       <span id="ahSeg<?= $s ?>" class="amenaza-seg"></span>
@@ -2643,7 +2788,7 @@ $promoExterna = cargarPromocionesYDirectorio();
                 <div class="subpanel" style="flex:1 1 200px; margin-bottom:0;">
                   <strong>Estado de partida</strong>
                   <div id="ajedrezJugadores" class="muted" style="margin-top:6px;">Puesto 1: Jugador 1 · Puesto 2: Jugador 2</div>
-                  <div id="ajedrezJaqueTxt" style="margin-top:6px; font-weight:700; color:#fde68a;"></div>
+                  <div id="ajedrezJaqueTxt" style="margin-top:6px; font-weight:750; color:#fde68a;"></div>
                   <div id="ajedrezResumen" class="muted" style="margin-top:6px;">Movimientos: 0 · Último: —</div>
                 </div>
               </div>
@@ -2679,11 +2824,12 @@ $promoExterna = cargarPromocionesYDirectorio();
     <?php endif; ?>
   </div>
 
-  <div id="lightboxModal" class="lightbox-overlay" role="dialog" aria-modal="true" aria-label="Vista ampliada de imagen" onclick="if(event.target===this) cerrarLightbox()">
+  <div id="lightboxModal" class="lightbox-overlay" role="dialog" aria-modal="true" aria-label="Vista ampliada" onclick="if(event.target===this) cerrarLightbox()">
     <div class="lightbox-caja">
-      <button type="button" class="lightbox-cerrar" onclick="cerrarLightbox()" aria-label="Cerrar imagen">X</button>
-      <img id="lightboxImg" src="" alt="" class="lightbox-img" />
-      <div id="lightboxCaption" class="muted"></div>
+      <button type="button" class="lightbox-cerrar" onclick="cerrarLightbox()" aria-label="Cerrar">X</button>
+      <img id="lightboxImg" src="" alt="" class="lightbox-img" style="display:none;" />
+      <video id="lightboxVid" src="" class="lightbox-vid" controls autoplay playsinline style="display:none;"></video>
+      <div id="lightboxCaption" class="muted" style="font-weight:750; color:#f8fafc;"></div>
     </div>
   </div>
 
@@ -2704,18 +2850,19 @@ $promoExterna = cargarPromocionesYDirectorio();
     let AJ_DESTINOS = [];
 
     /* =========================================================================
-       MUNDO VIVO AMBIENTAL: Escenarios (mar, lluvia, nieve, nubes, sol,
-       estrellas, galaxias, universos), fauna variada y sapo cazabichitos.
+       MUNDO VIVO NÍTIDO (sin velos lavados): Escenarios (mar, lluvia, nieve,
+       nubes, sol, estrellas, galaxias, universos), fauna variada, sapo cazador
+       frecuente en el fondo y sapito ocasional de corta duración en inicio.
        ========================================================================= */
     const ESCENARIOS_MUNDO = [
-      { id: 'mar', nombre: 'Mar y fauna', top: '#042f4b', bot: '#09597a' },
-      { id: 'lluvia', nombre: 'Lluvia y charcos', top: '#0f172a', bot: '#1e293b' },
-      { id: 'nieve', nombre: 'Nieve y bosque', top: '#132a4a', bot: '#274c77' },
-      { id: 'nubes', nombre: 'Cielo y nubes', top: '#1d4ed8', bot: '#38bdf8' },
-      { id: 'sol', nombre: 'Sol radiante', top: '#9a3412', bot: '#ea580c' },
-      { id: 'estrellas', nombre: 'Noche y estrellas', top: '#040814', bot: '#111c3a' },
-      { id: 'galaxias', nombre: 'Galaxias espiral', top: '#130726', bot: '#3b0764' },
-      { id: 'universos', nombre: 'Multiverso', top: '#090d24', bot: '#1e1b4b' },
+      { id: 'mar', nombre: 'Mar y fauna', top: '#03253d', bot: '#064663' },
+      { id: 'lluvia', nombre: 'Lluvia y charcos', top: '#0b1322', bot: '#16243b' },
+      { id: 'nieve', nombre: 'Nieve y bosque', top: '#0d1f38', bot: '#1b385c' },
+      { id: 'nubes', nombre: 'Cielo y nubes', top: '#14388a', bot: '#1e5bb8' },
+      { id: 'sol', nombre: 'Sol radiante', top: '#4a1d0b', bot: '#7c2d12' },
+      { id: 'estrellas', nombre: 'Noche y estrellas', top: '#030610', bot: '#0b142b' },
+      { id: 'galaxias', nombre: 'Galaxias espiral', top: '#0d041c', bot: '#250642' },
+      { id: 'universos', nombre: 'Multiverso', top: '#06091a', bot: '#141236' },
     ];
     let MODO_ESCENARIO_PREF = 'auto';
     let INDICE_ESCENARIO_ACTUAL = 0;
@@ -2730,46 +2877,59 @@ $promoExterna = cargarPromocionesYDirectorio();
       bichos: [],
       sapo: {
         x: window.innerWidth * 0.14,
-        y: window.innerHeight - 66,
+        y: window.innerHeight - 46,
         dir: 1,
         lenguaTimer: 0,
         lenguaProgreso: 0,
         bichoObjetivo: null,
-        comidos: 0,
-        proximoCaza: 3.2,
+        proximoCaza: 2.2,
+      },
+      sapitoInicio: {
+        activo: false,
+        tiempoRestante: 0,
+        cooldown: 14.0,
+        x: 60,
+        y: 60,
+        dir: 1,
+        lenguaTimer: 0,
+        bichoX: 120,
+        bichoY: 45,
+        bichoEmoji: '🦟',
       },
     };
 
     function inicializarMundo() {
       const w = MUNDO_STATE.w = window.innerWidth;
       const h = MUNDO_STATE.h = window.innerHeight;
-      MUNDO_STATE.sapo.y = h - 54;
+      MUNDO_STATE.sapo.y = h - 46;
       MUNDO_STATE.sapo.x = Math.min(Math.max(70, MUNDO_STATE.sapo.x), Math.max(120, w - 90));
 
-      MUNDO_STATE.particulas = Array.from({ length: 85 }, () => ({
+      MUNDO_STATE.particulas = Array.from({ length: 110 }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
         vx: (Math.random() - 0.5) * 1.4,
         vy: 1.5 + Math.random() * 3.5,
-        r: 1 + Math.random() * 2.5,
+        r: 1.1 + Math.random() * 2.4,
         hue: Math.floor(Math.random() * 360),
       }));
 
-      const especies = ['🐟', '🐬', '🐢', '🦀', '🦅', '🦋', '🦉', '🦊', '🐋', '🐦'];
-      MUNDO_STATE.animales = Array.from({ length: 10 }, (_, idx) => ({
+      const especies = [
+        '🐟', '🐬', '🐢', '🦀', '🐙', '🦈', '🦅', '🦋', '🦉', '🦊',
+        '🐋', '🐦', '🦢', '🦔', '🐿️', '🦇', '🦆', '🦎', '🐝', '🐞'
+      ];
+      MUNDO_STATE.animales = Array.from({ length: 20 }, (_, idx) => ({
         emoji: especies[idx % especies.length],
         x: Math.random() * w,
-        y: 70 + Math.random() * Math.max(120, h - 190),
-        vx: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.9),
+        y: 65 + Math.random() * Math.max(140, h - 185),
+        vx: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 1.05),
         fase: Math.random() * Math.PI * 2,
-        esAcuatico: idx % 3 === 0,
       }));
 
-      MUNDO_STATE.bichos = Array.from({ length: 5 }, () => ({
-        x: 120 + Math.random() * Math.max(120, w - 220),
-        y: Math.max(90, h - 190 - Math.random() * 140),
-        vx: (Math.random() - 0.5) * 1.6,
-        vy: (Math.random() - 0.5) * 1.2,
+      MUNDO_STATE.bichos = Array.from({ length: 7 }, () => ({
+        x: 100 + Math.random() * Math.max(120, w - 200),
+        y: Math.max(95, h - 210 - Math.random() * 160),
+        vx: (Math.random() - 0.5) * 1.8,
+        vy: (Math.random() - 0.5) * 1.3,
         tipo: Math.random() < 0.5 ? '🪲' : '🦟',
       }));
     }
@@ -2806,23 +2966,23 @@ $promoExterna = cargarPromocionesYDirectorio();
       ctx.fillRect(0, 0, w, h);
 
       if (esc.id === 'sol') {
-        const sx = w * 0.82, sy = h * 0.18;
-        const glow = ctx.createRadialGradient(sx, sy, 12, sx, sy, 150);
-        glow.addColorStop(0, 'rgba(254, 240, 138, 0.92)');
-        glow.addColorStop(0.35, 'rgba(251, 146, 60, 0.45)');
+        const sx = w * 0.84, sy = h * 0.17;
+        const glow = ctx.createRadialGradient(sx, sy, 14, sx, sy, 165);
+        glow.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
+        glow.addColorStop(0.32, 'rgba(251, 146, 60, 0.42)');
         glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
         ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(sx, sy, 150, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 165, 0, Math.PI * 2); ctx.fill();
       } else if (esc.id === 'nubes') {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        for (let i = 0; i < 6; i++) {
-          const cx = ((i * 270 + t * 18) % (w + 220)) - 110;
-          const cy = 65 + (i % 3) * 52;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        for (let i = 0; i < 7; i++) {
+          const cx = ((i * 250 + t * 20) % (w + 220)) - 110;
+          const cy = 60 + (i % 3) * 56;
           ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.arc(cx + 28, cy - 8, 28, 0, Math.PI * 2); ctx.arc(cx + 54, cy + 4, 24, 0, Math.PI * 2); ctx.fill();
         }
       } else if (esc.id === 'mar') {
-        const marY = h * 0.64;
-        ctx.fillStyle = 'rgba(2, 132, 199, 0.34)';
+        const marY = h * 0.62;
+        ctx.fillStyle = 'rgba(2, 132, 199, 0.28)';
         ctx.beginPath();
         ctx.moveTo(0, marY);
         for (let x = 0; x <= w; x += 24) {
@@ -2830,14 +2990,86 @@ $promoExterna = cargarPromocionesYDirectorio();
         }
         ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
       } else if (esc.id === 'galaxias' || esc.id === 'universos') {
-        const gx = w * 0.5, gy = h * 0.36;
-        const neb = ctx.createRadialGradient(gx, gy, 10, gx, gy, Math.min(w, h) * 0.42);
-        neb.addColorStop(0, esc.id === 'universos' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(217, 70, 239, 0.25)');
-        neb.addColorStop(0.6, 'rgba(99, 102, 241, 0.12)');
+        const gx = w * 0.5, gy = h * 0.35;
+        const neb = ctx.createRadialGradient(gx, gy, 10, gx, gy, Math.min(w, h) * 0.44);
+        neb.addColorStop(0, esc.id === 'universos' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(217, 70, 239, 0.22)');
+        neb.addColorStop(0.6, 'rgba(99, 102, 241, 0.1)');
         neb.addColorStop(1, 'rgba(15, 23, 42, 0)');
         ctx.fillStyle = neb;
-        ctx.beginPath(); ctx.arc(gx, gy, Math.min(w, h) * 0.42, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(gx, gy, Math.min(w, h) * 0.44, 0, Math.PI * 2); ctx.fill();
       }
+    }
+
+    function actualizarSapitoInicio(dt) {
+      const canvas = document.getElementById('lienzoSapitoInicio');
+      const card = document.getElementById('tarjetaInicioPrincipal');
+      if (!canvas || !card) return;
+
+      const w = card.clientWidth;
+      const h = card.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, w, h);
+
+      const sp = MUNDO_STATE.sapitoInicio;
+      if (!sp.activo) {
+        sp.cooldown -= dt;
+        if (sp.cooldown <= 0) {
+          sp.activo = true;
+          sp.tiempoRestante = 2.4;
+          sp.x = 44 + Math.random() * Math.max(60, w - 110);
+          sp.y = Math.max(70, h - 42);
+          sp.dir = Math.random() < 0.5 ? 1 : -1;
+          sp.bichoX = sp.x + sp.dir * 68;
+          sp.bichoY = sp.y - 34;
+          sp.bichoEmoji = Math.random() < 0.5 ? '🦟' : '🪲';
+          sp.lenguaTimer = 0.75;
+        }
+        return;
+      }
+
+      sp.tiempoRestante -= dt;
+      if (sp.tiempoRestante <= 0) {
+        sp.activo = false;
+        sp.cooldown = 18.0 + Math.random() * 14.0;
+        return;
+      }
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Bicho
+      ctx.font = '15px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      const bx = sp.bichoX + Math.sin(MUNDO_STATE.t * 8) * 5;
+      const by = sp.bichoY + Math.cos(MUNDO_STATE.t * 7) * 4;
+      ctx.fillText(sp.bichoEmoji, bx, by);
+
+      // Lengua rápida atrapando el bicho
+      if (sp.lenguaTimer > 0) {
+        sp.lenguaTimer -= dt;
+        const frac = 1 - Math.max(0, sp.lenguaTimer / 0.75);
+        const prog = frac < 0.5 ? (frac * 2) : ((1 - frac) * 2);
+        const lx = sp.x + (bx - sp.x) * prog;
+        const ly = (sp.y - 8) + (by - (sp.y - 8)) * prog;
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sp.x + sp.dir * 8, sp.y - 8);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
+      }
+
+      ctx.font = '24px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.fillText('🐸', sp.x, sp.y);
+      ctx.restore();
     }
 
     function actualizarYRenderizarMundo() {
@@ -2866,33 +3098,31 @@ $promoExterna = cargarPromocionesYDirectorio();
       const esc = obtenerEscenarioActivo();
       dibujarFondoEscenario(ctx, esc, w, h, t);
 
-      // Partículas temáticas (lluvia, nieve, estrellas, universos)
       for (const p of MUNDO_STATE.particulas) {
         if (esc.id === 'lluvia') {
           p.x += -1.2;
           p.y += 9.5;
           if (p.y > h) { p.y = -12; p.x = Math.random() * w; }
-          ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
+          ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 2, p.y + 11); ctx.stroke();
         } else if (esc.id === 'nieve') {
           p.x += Math.sin(t * 1.5 + p.r) * 0.7;
           p.y += 1.4 + p.r * 0.35;
           if (p.y > h) { p.y = -8; p.x = Math.random() * w; }
-          ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.25, 0, Math.PI * 2); ctx.fill();
         } else if (esc.id === 'estrellas' || esc.id === 'galaxias' || esc.id === 'universos') {
-          const parpadeo = 0.35 + 0.65 * Math.abs(Math.sin(t * 2 + p.hue));
+          const parpadeo = 0.45 + 0.55 * Math.abs(Math.sin(t * 2.2 + p.hue));
           ctx.fillStyle = esc.id === 'universos'
-            ? ('hsla(' + p.hue + ', 85%, 72%, ' + parpadeo + ')')
+            ? ('hsla(' + p.hue + ', 90%, 75%, ' + parpadeo + ')')
             : ('rgba(255, 255, 255, ' + parpadeo + ')');
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.15, 0, Math.PI * 2); ctx.fill();
         }
       }
 
-      // Animales variados recorriendo el escenario
       ctx.save();
-      ctx.font = '22px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.font = '23px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const an of MUNDO_STATE.animales) {
@@ -2903,46 +3133,45 @@ $promoExterna = cargarPromocionesYDirectorio();
         ctx.fillText(an.emoji, an.x, yOsc);
       }
 
-      // Bichitos voladores cerca de la zona inferior
-      ctx.font = '14px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.font = '15px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
       for (const b of MUNDO_STATE.bichos) {
-        b.x += b.vx + Math.sin(t * 3 + b.y * 0.05) * 0.5;
-        b.y += b.vy + Math.cos(t * 2.5 + b.x * 0.04) * 0.4;
+        b.x += b.vx + Math.sin(t * 3 + b.y * 0.05) * 0.55;
+        b.y += b.vy + Math.cos(t * 2.5 + b.x * 0.04) * 0.45;
         if (b.x < 60) b.vx = Math.abs(b.vx);
         if (b.x > w - 60) b.vx = -Math.abs(b.vx);
-        if (b.y < h * 0.45) b.vy = Math.abs(b.vy);
-        if (b.y > h - 95) b.vy = -Math.abs(b.vy);
+        if (b.y < h * 0.42) b.vy = Math.abs(b.vy);
+        if (b.y > h - 88) b.vy = -Math.abs(b.vy);
         ctx.fillText(b.tipo, b.x, b.y);
       }
 
-      // Sapo cazador de bichitos de vez en cuando en la orilla inferior
+      // Sapo cazador frecuente en el fondo
       const sapo = MUNDO_STATE.sapo;
       sapo.y = h - 46;
       if (sapo.lenguaTimer <= 0) {
         sapo.proximoCaza -= dt;
-        sapo.x += sapo.dir * 0.35;
+        sapo.x += sapo.dir * 0.45;
         if (sapo.x < 65) sapo.dir = 1;
         if (sapo.x > w - 65) sapo.dir = -1;
 
         if (sapo.proximoCaza <= 0 && MUNDO_STATE.bichos.length > 0) {
-          // Buscar un bicho cercano
           let elegido = null;
-          let mejorDist = 340;
+          let mejorDist = 420;
           for (const b of MUNDO_STATE.bichos) {
             const dist = Math.hypot(b.x - sapo.x, b.y - sapo.y);
             if (dist < mejorDist) { mejorDist = dist; elegido = b; }
           }
+          if (!elegido) elegido = MUNDO_STATE.bichos[0];
           if (elegido) {
             sapo.bichoObjetivo = elegido;
-            sapo.lenguaTimer = 0.55;
+            sapo.lenguaTimer = 0.5;
             sapo.lenguaProgreso = 0;
             sapo.dir = elegido.x >= sapo.x ? 1 : -1;
           }
-          sapo.proximoCaza = 4.5 + Math.random() * 5.0;
+          sapo.proximoCaza = 2.4 + Math.random() * 2.6;
         }
       } else {
         sapo.lenguaTimer -= dt;
-        const total = 0.55;
+        const total = 0.5;
         const frac = 1 - Math.max(0, sapo.lenguaTimer / total);
         sapo.lenguaProgreso = frac < 0.5 ? (frac * 2) : ((1 - frac) * 2);
         const obj = sapo.bichoObjetivo;
@@ -2958,7 +3187,6 @@ $promoExterna = cargarPromocionesYDirectorio();
           ctx.stroke();
 
           if (frac >= 0.48 && frac <= 0.56) {
-            sapo.comidos += 1;
             obj.x = 90 + Math.random() * Math.max(120, w - 180);
             obj.y = Math.max(95, h - 180 - Math.random() * 140);
             sapo.bichoObjetivo = null;
@@ -2966,11 +3194,12 @@ $promoExterna = cargarPromocionesYDirectorio();
         }
       }
 
-      ctx.font = '30px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.font = '31px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
       const salto = sapo.lenguaTimer > 0 ? Math.sin(sapo.lenguaProgreso * Math.PI) * 8 : 0;
       ctx.fillText('🐸', sapo.x, sapo.y - salto);
       ctx.restore();
 
+      actualizarSapitoInicio(dt);
       requestAnimationFrame(actualizarYRenderizarMundo);
     }
 
@@ -3061,13 +3290,24 @@ $promoExterna = cargarPromocionesYDirectorio();
       card.classList.add('destello-impacto');
     }
 
-    function abrirLightbox(src, caption) {
+    function abrirLightbox(tipo, src, caption) {
       const modal = document.getElementById('lightboxModal');
       const img = document.getElementById('lightboxImg');
+      const vid = document.getElementById('lightboxVid');
       const cap = document.getElementById('lightboxCaption');
-      if (!modal || !img || !src) return;
-      img.src = src;
-      img.alt = caption || 'Imagen ampliada';
+      if (!modal || !src) return;
+      if (vid) { vid.pause(); vid.style.display = 'none'; vid.src = ''; }
+      if (img) { img.style.display = 'none'; img.src = ''; }
+
+      if (tipo === 'video' && vid) {
+        vid.src = src;
+        vid.style.display = 'block';
+        vid.play().catch(() => {});
+      } else if (img) {
+        img.src = src;
+        img.alt = caption || 'Imagen ampliada';
+        img.style.display = 'block';
+      }
       if (cap) cap.textContent = caption || '';
       modal.classList.add('abierto');
     }
@@ -3075,9 +3315,11 @@ $promoExterna = cargarPromocionesYDirectorio();
     function cerrarLightbox() {
       const modal = document.getElementById('lightboxModal');
       const img = document.getElementById('lightboxImg');
+      const vid = document.getElementById('lightboxVid');
       if (!modal) return;
       modal.classList.remove('abierto');
-      if (img) img.src = '';
+      if (img) { img.src = ''; img.style.display = 'none'; }
+      if (vid) { vid.pause(); vid.src = ''; vid.style.display = 'none'; }
     }
 
     function aplicarPielVisual() {
@@ -3794,7 +4036,9 @@ $promoExterna = cargarPromocionesYDirectorio();
       for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
           const p = b[r][c] || '';
-          if (!p || (atacBlanco && !ajEsBlanca(p)) || (!atacBlanco && !ajEsNegra(p))) continue;
+          if (!p) continue;
+          if (atacBlanco && !ajEsBlanca(p)) continue;
+          if (!atacBlanco && !ajEsNegra(p)) continue;
           const tipo = p.toUpperCase(), dr = tr - r, dc = tc - c, adr = Math.abs(dr), adc = Math.abs(dc);
           if (tipo === 'P' && dr === (atacBlanco ? -1 : 1) && adc === 1) return true;
           if (tipo === 'N' && ((adr === 2 && adc === 1) || (adr === 1 && adc === 2))) return true;
@@ -3813,7 +4057,8 @@ $promoExterna = cargarPromocionesYDirectorio();
     }
     function ajReyEnJaque(b, bando) {
       const pos = ajEncontrarRey(b, bando);
-      return pos ? ajCasillaAtacada(b, pos.r, pos.c, bando === 'W' ? 'B' : 'W') : false;
+      if (!pos) return false;
+      return ajCasillaAtacada(b, pos.r, pos.c, bando === 'W' ? 'B' : 'W');
     }
     function ajSimularPaso(b, r1, c1, r2, c2) {
       const copia = b.map((f) => [...f]);
@@ -3825,17 +4070,18 @@ $promoExterna = cargarPromocionesYDirectorio();
       }
       if (tipo === 'P') {
         if (blanca && r2 === 0) copia[r2][c2] = 'Q';
-        if (!blanca && r2 === 7) copia[r2][c2] = 'q';
+        else if (!blanca && r2 === 7) copia[r2][c2] = 'q';
       }
       return copia;
     }
     function ajMovimientoLegal(b, bando, r1, c1, r2, c2, derechos) {
+      if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7 || r2 < 0 || r2 > 7 || c2 < 0 || c2 > 7) return false;
       if (r1 === r2 && c1 === c2) return false;
-      const p = b[r1]?.[c1] || '';
+      const p = b[r1][c1] || '';
       if (!p) return false;
       const blanca = ajEsBlanca(p);
       if ((bando === 'W') !== blanca) return false;
-      const dest = b[r2]?.[c2] || '';
+      const dest = b[r2][c2] || '';
       if (dest && ajEsBlanca(dest) === blanca) return false;
       const tipo = p.toUpperCase(), dr = r2 - r1, dc = c2 - c1, adr = Math.abs(dr), adc = Math.abs(dc);
       let ok = false;
@@ -3843,9 +4089,9 @@ $promoExterna = cargarPromocionesYDirectorio();
         const dir = blanca ? -1 : 1, inicio = blanca ? 6 : 1;
         if (dc === 0 && dr === dir && !dest) ok = true;
         else if (dc === 0 && r1 === inicio && dr === 2 * dir && !dest && !b[r1 + dir][c1]) ok = true;
-        else if (adc === 1 && dr === dir && Boolean(dest)) ok = true;
+        else if (adc === 1 && dr === dir && dest) ok = true;
       } else if (tipo === 'R') ok = (dr === 0 || dc === 0) && ajCaminoLibre(b, r1, c1, r2, c2);
-      else if (tipo === 'B') ok = adr === adc && ajCaminoLibre(b, r1, c1, r2, c2);
+      else if (tipo === 'B') ok = (adr === adc) && ajCaminoLibre(b, r1, c1, r2, c2);
       else if (tipo === 'Q') ok = (dr === 0 || dc === 0 || adr === adc) && ajCaminoLibre(b, r1, c1, r2, c2);
       else if (tipo === 'N') ok = (adr === 2 && adc === 1) || (adr === 1 && adc === 2);
       else if (tipo === 'K') {
@@ -3864,30 +4110,35 @@ $promoExterna = cargarPromocionesYDirectorio();
       if (!ok) return false;
       return !ajReyEnJaque(ajSimularPaso(b, r1, c1, r2, c2), bando);
     }
-    function ajDestinosDe(b, bando, r1, c1, derechos) {
-      const res = [];
-      for (let r2 = 0; r2 < 8; r2++) for (let c2 = 0; c2 < 8; c2++) if (ajMovimientoLegal(b, bando, r1, c1, r2, c2, derechos)) res.push(r2 + ',' + c2);
-      return res;
+    function ajDestinosLegales(b, bando, r1, c1, derechos) {
+      const out = [];
+      for (let r2 = 0; r2 < 8; r2++) for (let c2 = 0; c2 < 8; c2++) if (ajMovimientoLegal(b, bando, r1, c1, r2, c2, derechos)) out.push(r2 + ',' + c2);
+      return out;
     }
+
     function ajedrezSetModo(submodo) { AJ_SEL = null; AJ_DESTINOS = []; enviarAccion('ajedrez_set_modo', { submodo }); }
     function ajedrezReiniciar() { AJ_SEL = null; AJ_DESTINOS = []; enviarAccion('ajedrez_reiniciar'); }
 
-    function manejarClicAjedrez(r, c) {
+    function manejarClicCasillaAjedrez(r, c) {
       const aj = ESTADO_SALA?.ajedrez || {};
-      if (aj.fin_estado) { mostrarToast('La partida ya finalizó. Pulsa "Reiniciar partida".'); return; }
-      if (!aj.puede_mover) { mostrarToast('Turno bloqueado: espera tu turno en Ajedrez'); return; }
-      const b = aj.tablero || [], turno = aj.turno === 'B' ? 'B' : 'W', derechos = aj.derechos || {};
-      const p = b[r]?.[c] || '', esPropia = p && ((turno === 'W') === ajEsBlanca(p));
+      if (aj.fin_estado || !aj.puede_mover) { mostrarToast('Aún no es tu turno en Ajedrez'); return; }
+      const b = Array.isArray(aj.tablero) ? aj.tablero : [];
+      const turno = aj.turno === 'B' ? 'B' : 'W';
+      const der = aj.derechos || {};
+      const p = b[r]?.[c] || '';
+      const esMia = p && ((turno === 'W') === ajEsBlanca(p));
+
       if (AJ_SEL) {
         if (AJ_SEL.r === r && AJ_SEL.c === c) { AJ_SEL = null; AJ_DESTINOS = []; renderizarAjedrez(); return; }
-        if (AJ_DESTINOS.includes(r + ',' + c)) {
+        const keyDest = r + ',' + c;
+        if (AJ_DESTINOS.includes(keyDest)) {
           const origen = { ...AJ_SEL };
           AJ_SEL = null; AJ_DESTINOS = [];
-          enviarAccion('ajedrez_movimiento', { r1: origen.r, c1: origen.c, r2: r, c2: c, es_ia: 0 });
+          enviarAccion('ajedrez_movimiento', { r1: origen.r, c1: origen.c, r2: r, c2: c, es_ia: '0' });
           return;
         }
       }
-      if (esPropia) { AJ_SEL = { r, c }; AJ_DESTINOS = ajDestinosDe(b, turno, r, c, derechos); }
+      if (esMia) { AJ_SEL = { r, c }; AJ_DESTINOS = ajDestinosLegales(b, turno, r, c, der); }
       else { AJ_SEL = null; AJ_DESTINOS = []; }
       renderizarAjedrez();
     }
@@ -3895,123 +4146,123 @@ $promoExterna = cargarPromocionesYDirectorio();
     function renderizarAjedrez() {
       const aj = ESTADO_SALA?.ajedrez || {};
       const b = Array.isArray(aj.tablero) ? aj.tablero : [];
-      const esIa = (aj.modo || '1v1') === 'ia', turno = aj.turno === 'B' ? 'B' : 'W', fin = aj.fin_estado || '';
-      const b1 = document.getElementById('btnAjModo1v1'), b2 = document.getElementById('btnAjModoIa');
+      const turno = aj.turno === 'B' ? 'B' : 'W';
+      const esIa = (aj.modo || '1v1') === 'ia';
+      const b1 = document.getElementById('btnAjModo1v1');
+      const b2 = document.getElementById('btnAjModoIa');
       if (b1) b1.className = esIa ? 'btn btn-sec' : 'btn btn-teal';
       if (b2) b2.className = esIa ? 'btn btn-teal' : 'btn btn-sec';
       const turnoTxt = document.getElementById('ajedrezTurnoTxt');
-      const jugTxt = document.getElementById('ajedrezJugadores');
-      const jaqueTxt = document.getElementById('ajedrezJaqueTxt');
-      const resTxt = document.getElementById('ajedrezResumen');
+      const estadoTxt = document.getElementById('ajedrezEstadoTxt');
       const bannerFin = document.getElementById('ajedrezBannerFin');
-      if (turnoTxt) {
-        turnoTxt.textContent = fin === 'jaque_mate'
-          ? ('Jaque mate · Ganaron ' + (aj.ganador_bando === 'B' ? 'Negras' : 'Blancas'))
-          : (fin === 'ahogado' ? 'Partida en tablas por ahogado' : ('Turno de ' + (turno === 'W' ? 'Blancas' : 'Negras') + (aj.puede_mover ? ' (tu turno)' : ' (bloqueado / rival o IA)')));
-      }
-      if (jugTxt) jugTxt.textContent = 'Puesto 1: ' + (aj.ap1 || 'Jugador 1') + ' · Puesto 2: ' + (aj.ap2 || 'Jugador 2');
-      if (jaqueTxt) jaqueTxt.textContent = fin === 'jaque_mate' ? '♔ ¡Jaque mate confirmado!' : (aj.en_jaque ? ('⚠️ ¡Jaque sobre el rey de ' + (aj.en_jaque === 'W' ? 'Blancas' : 'Negras') + '!') : '');
-      if (resTxt) resTxt.textContent = 'Partida #' + (aj.partidas || 1) + ' · Movimientos: ' + (aj.movimientos || 0) + ' · Último: ' + (aj.ultimo_txt || '—');
+      const jugadoresTxt = document.getElementById('ajedrezJugadores');
+      const jaqueTxt = document.getElementById('ajedrezJaqueTxt');
+      const resumenTxt = document.getElementById('ajedrezResumen');
+      if (turnoTxt) turnoTxt.textContent = aj.fin_estado ? 'Partida finalizada' : ('Turno de ' + (turno === 'W' ? 'Blancas' : 'Negras'));
+      if (estadoTxt) estadoTxt.textContent = esIa ? 'Modo Vs IA activo · La IA responde automáticamente en su turno.' : 'Modo 1 vs 1 activo · Jaque, mate, ahogado, enroque y coronación.';
       if (bannerFin) {
-        if (fin === 'jaque_mate') { bannerFin.textContent = '¡Jaque mate! Ganaron ' + (aj.ganador_bando === 'B' ? 'Negras' : 'Blancas') + ' en ' + (aj.ultimo_txt || '') + '.'; bannerFin.style.display = 'block'; }
-        else if (fin === 'ahogado') { bannerFin.textContent = 'Tablas por ahogado.'; bannerFin.style.display = 'block'; }
-        else { bannerFin.style.display = 'none'; bannerFin.textContent = ''; }
+        if (aj.fin_estado === 'jaque_mate') {
+          bannerFin.textContent = '¡Jaque mate! Ganaron ' + (aj.ganador_bando === 'B' ? 'Negras' : 'Blancas') + '.';
+          bannerFin.style.display = 'block';
+        } else if (aj.fin_estado === 'ahogado') {
+          bannerFin.textContent = 'Partida en tablas por ahogado.';
+          bannerFin.style.display = 'block';
+        } else { bannerFin.style.display = 'none'; bannerFin.textContent = ''; }
       }
+      if (jugadoresTxt) jugadoresTxt.textContent = 'Puesto 1: ' + (aj.ap1 || 'Jugador 1') + ' · Puesto 2: ' + (aj.ap2 || (esIa ? 'IA' : 'Jugador 2'));
+      if (jaqueTxt) jaqueTxt.textContent = aj.en_jaque ? ('¡JAQUE al rey de ' + (aj.en_jaque === 'W' ? 'Blancas' : 'Negras') + '!') : '';
+      if (resumenTxt) resumenTxt.textContent = 'Movimientos: ' + Number(aj.movimientos || 0) + ' · Último: ' + (aj.ultimo_txt || '—');
+
+      const reyJaquePos = aj.en_jaque ? ajEncontrarRey(b, aj.en_jaque) : null;
+      const ult = aj.ultimo_mov || null;
       const cont = document.getElementById('ajedrezTablero');
       if (cont) {
         cont.innerHTML = '';
-        const reyAmenazado = aj.en_jaque ? ajEncontrarRey(b, aj.en_jaque) : null;
-        const ult = aj.ultimo_mov || null, destSet = new Set(AJ_DESTINOS);
         for (let r = 0; r < 8; r++) {
           for (let c = 0; c < 8; c++) {
-            const p = b[r]?.[c] || '', btn = document.createElement('button');
+            const p = b[r]?.[c] || '';
+            const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'casilla-aj ' + (((r + c) % 2 === 0) ? 'clara' : 'oscura');
-            if (p) { btn.classList.add(ajEsBlanca(p) ? 'pieza-blanca' : 'pieza-negra'); btn.textContent = GLIFOS_AJEDREZ[p] || p; }
+            const esClara = (r + c) % 2 === 0;
+            btn.className = 'casilla-aj ' + (esClara ? 'clara' : 'oscura');
+            if (p) btn.classList.add(ajEsBlanca(p) ? 'pieza-blanca' : 'pieza-negra');
             if (AJ_SEL && AJ_SEL.r === r && AJ_SEL.c === c) btn.classList.add('seleccionada');
-            if (destSet.has(r + ',' + c)) btn.classList.add('destino-valido');
+            if (AJ_DESTINOS.includes(r + ',' + c)) btn.classList.add('destino-valido');
             if (ult && ((ult.r1 === r && ult.c1 === c) || (ult.r2 === r && ult.c2 === c))) btn.classList.add('ultimo-mov');
-            if (reyAmenazado && reyAmenazado.r === r && reyAmenazado.c === c) btn.classList.add('en-jaque');
-            if (!aj.puede_mover && !fin) btn.classList.add('bloqueada-turno');
-            btn.onclick = () => manejarClicAjedrez(r, c);
+            if (reyJaquePos && reyJaquePos.r === r && reyJaquePos.c === c) btn.classList.add('en-jaque');
+            if (!aj.puede_mover) btn.classList.add('bloqueada-turno');
+            btn.textContent = p ? (GLIFOS_AJEDREZ[p] || p) : '';
+            btn.onclick = () => manejarClicCasillaAjedrez(r, c);
             cont.appendChild(btn);
           }
         }
       }
-      if (!fin && esIa && turno === (aj.bando_ia || 'B')) {
+      if (!aj.fin_estado && esIa && turno === aj.bando_ia) {
         clearTimeout(renderizarAjedrez._iaTimer);
         renderizarAjedrez._iaTimer = setTimeout(() => {
-          if (ESTADO_SALA && ESTADO_SALA.juego === 'ajedrez' && ESTADO_SALA.ajedrez?.modo === 'ia' && ESTADO_SALA.ajedrez?.turno === (ESTADO_SALA.ajedrez?.bando_ia || 'B') && !ESTADO_SALA.ajedrez?.fin_estado) {
-            enviarAccion('ajedrez_movimiento', { es_ia: 1 }, false);
+          if (ESTADO_SALA && ESTADO_SALA.juego === 'ajedrez' && ESTADO_SALA.ajedrez?.modo === 'ia' && !ESTADO_SALA.ajedrez?.fin_estado && ESTADO_SALA.ajedrez?.turno === ESTADO_SALA.ajedrez?.bando_ia) {
+            enviarAccion('ajedrez_movimiento', { es_ia: '1' }, false);
           }
-        }, 260);
+        }, 280);
       }
     }
 
     function guardarApuesta() {
       const inp = document.getElementById('inputApuesta');
-      const txt = (inp ? inp.value : '').trim();
-      if (!txt) { mostrarToast('Escribe un reto o apuesta'); return; }
+      const txt = (inp ? inp.value : '').trim().slice(0, 120);
+      if (!txt) { mostrarToast('Escribe un reto primero'); return; }
       enviarAccion('guardar_apuesta', { apuesta: txt }).then((res) => { if (res && res.ok && inp) inp.value = ''; });
     }
-    function limpiarApuesta() {
-      const inp = document.getElementById('inputApuesta');
-      if (inp) inp.value = '';
-      enviarAccion('guardar_apuesta', { apuesta: '' });
-    }
-
-    function renderizarApuesta() {
-      const placa = document.getElementById('apuestaPlaca');
-      if (!placa) return;
-      const ap = (ESTADO_SALA?.apuesta || '').trim();
-      placa.textContent = ap ? ('Reto de la sala: ' + ap) : 'Sin reto fijado por ahora.';
-    }
+    function limpiarApuesta() { enviarAccion('guardar_apuesta', { apuesta: '' }); }
 
     function renderizarRanking() {
       const ul = document.getElementById('listaRanking');
       if (!ul) return;
       const lista = Array.isArray(RANKING_DATOS) ? RANKING_DATOS : [];
       if (lista.length === 0) {
-        ul.innerHTML = '<li class="rank-item"><span class="muted">Aún no hay puntos registrados esta semana.</span></li>';
+        ul.innerHTML = '<li class="hist-item"><span class="muted">Aún no hay puntos registrados esta semana.</span></li>';
         return;
       }
       ul.innerHTML = lista.map((item, idx) => {
-        const pos = idx + 1, topClass = pos <= 3 ? (' top-' + pos) : '';
-        const medalla = pos === 1 ? '🥇 ' : (pos === 2 ? '🥈 ' : (pos === 3 ? '🥉 ' : ('#' + pos + ' ')));
-        return '<li class="rank-item' + topClass + '"><span class="rank-jugador"><strong>' + medalla + '</strong><span>' + escaparHtml(item.apodo || 'Jugador') + '</span></span><span class="rank-metrica"><span class="badge-juego">' + Number(item.victorias || 0) + ' vic</span><span class="rank-pts">' + Number(item.puntos || 0) + ' pts</span></span></li>';
+        const pos = idx + 1;
+        const medalla = pos === 1 ? '🥇' : (pos === 2 ? '🥈' : (pos === 3 ? '🥉' : ('#' + pos)));
+        const topClass = pos <= 3 ? (' top-' + pos) : '';
+        const nom = String(item.apodo || 'Jugador').replace(/[<>&"]/g, '');
+        return '<li class="rank-item' + topClass + '"><span class="rank-jugador"><strong>' + medalla + '</strong> <span>' + nom + '</span></span><span class="rank-metrica"><span class="badge-juego">' + Number(item.victorias || 0) + ' vic.</span><span class="rank-pts">' + Number(item.puntos || 0) + ' pts</span></span></li>';
       }).join('');
     }
 
     function renderizarHistorial() {
       const ul = document.getElementById('listaHistorial');
       if (!ul) return;
-      const hist = Array.isArray(ESTADO_SALA?.historial) ? [...ESTADO_SALA.historial].reverse().slice(0, 12) : [];
+      const hist = Array.isArray(ESTADO_SALA?.historial) ? ESTADO_SALA.historial : [];
       if (hist.length === 0) {
-        ul.innerHTML = '<li class="hist-item"><span class="muted">Sin actividad reciente.</span></li>';
+        ul.innerHTML = '<li class="hist-item"><span class="muted">Sin actividad todavía.</span></li>';
         return;
       }
-      ul.innerHTML = hist.map((linea) => '<li class="hist-item"><span class="hist-texto">' + escaparHtml(linea) + '</span></li>').join('');
-    }
-
-    function escaparHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      const recientes = hist.slice(-10).reverse();
+      ul.innerHTML = recientes.map((linea) => {
+        const safe = String(linea || '').replace(/[<>&"]/g, '');
+        return '<li class="hist-item"><span class="hist-texto">' + safe + '</span></li>';
+      }).join('');
     }
 
     function renderizarTodo() {
-      if (!ESTADO_SALA) { renderizarRanking(); return; }
-      const juego = ESTADO_SALA.juego || 'triqui';
+      const s = ESTADO_SALA;
+      if (!s) return;
+      const juego = s.juego || 'triqui';
       aplicarTemaPorJuego(juego);
       const selJuego = document.getElementById('selectJuego');
       if (selJuego && selJuego.value !== juego) selJuego.value = juego;
-      const tit = document.getElementById('tituloJuego');
-      if (tit) tit.textContent = 'Sala ' + CODIGO_SALA + ' · ' + (NOMBRES_JUEGO_JS[juego] || 'Triqui');
+      const titulo = document.getElementById('tituloJuego');
+      if (titulo) titulo.textContent = 'Sala ' + (s.codigo || CODIGO_SALA) + ' · ' + (NOMBRES_JUEGO_JS[juego] || 'Triqui');
 
       const badgeAp = document.getElementById('badgeApertura');
-      if (badgeAp) badgeAp.textContent = 'Abre: ' + nombreQuienAbre(ESTADO_SALA.quien_abre || 'J1');
+      if (badgeAp) badgeAp.textContent = 'Abre: ' + nombreQuienAbre(s.quien_abre || 'J1');
 
       const badgeRacha = document.getElementById('badgeRacha');
       if (badgeRacha) {
-        const r = ESTADO_SALA.racha || {};
+        const r = s.racha || {};
         badgeRacha.textContent = (r.quien && Number(r.num || 0) >= 2) ? ('Racha: ' + r.quien + ' (' + r.num + ')') : '';
       }
 
@@ -4021,7 +4272,7 @@ $promoExterna = cargarPromocionesYDirectorio();
       };
       for (const [k, id] of Object.entries(paneles)) {
         const el = document.getElementById(id);
-        if (el) el.style.display = k === juego ? 'block' : 'none';
+        if (el) el.style.display = (k === juego) ? 'block' : 'none';
       }
 
       if (juego === 'triqui') renderizarTriqui();
@@ -4032,58 +4283,66 @@ $promoExterna = cargarPromocionesYDirectorio();
       else if (juego === 'bloques') renderizarBloques();
       else if (juego === 'ajedrez') renderizarAjedrez();
 
-      renderizarApuesta();
+      const placa = document.getElementById('apuestaPlaca');
+      if (placa) placa.textContent = s.apuesta ? ('Reto de sala: ' + s.apuesta) : 'Sin reto fijado por ahora.';
+
       renderizarRanking();
       renderizarHistorial();
     }
 
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { cerrarLightbox(); return; }
-      if (!ESTADO_SALA || ESTADO_SALA.juego !== 'bloques') return;
-      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); bloquesMover(-1, 0); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); bloquesMover(1, 0); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); bloquesMover(0, 1); }
-      else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') { e.preventDefault(); bloquesRotar(); }
-      else if (e.key === ' ') { e.preventDefault(); bloquesBajarRapido(); }
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') { cerrarLightbox(); return; }
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (ESTADO_SALA && ESTADO_SALA.juego === 'bloques') {
+        if (ev.key === 'ArrowLeft' || ev.key === 'a' || ev.key === 'A') { ev.preventDefault(); bloquesMover(-1, 0); }
+        else if (ev.key === 'ArrowRight' || ev.key === 'd' || ev.key === 'D') { ev.preventDefault(); bloquesMover(1, 0); }
+        else if (ev.key === 'ArrowDown' || ev.key === 's' || ev.key === 'S') { ev.preventDefault(); bloquesMover(0, 1); }
+        else if (ev.key === 'ArrowUp' || ev.key === 'w' || ev.key === 'W') { ev.preventDefault(); bloquesRotar(); }
+        else if (ev.code === 'Space') { ev.preventDefault(); bloquesBajarRapido(); }
+      }
     });
 
     window.addEventListener('resize', () => { inicializarMundo(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && CODIGO_SALA) sincronizarAhora(false, true); });
-    window.addEventListener('focus', () => { if (CODIGO_SALA) sincronizarAhora(false, true); });
 
     (function init() {
       obtenerUid();
-      const inpAp = document.getElementById('inputApodo');
-      const guardado = obtenerApodoGuardado();
-      if (inpAp && guardado) inpAp.value = guardado;
+      const apBox = document.getElementById('inputApodo');
+      const apGuardado = obtenerApodoGuardado();
+      if (apBox && apGuardado) apBox.value = apGuardado;
 
       try {
-        const pielGuardada = window.localStorage.getItem('jg_piel_v1');
-        const selPiel = document.getElementById('selectPielVisual');
-        if (pielGuardada && selPiel) { selPiel.value = pielGuardada; aplicarPielVisual(); }
-        if (window.localStorage.getItem('jg_contraste_v1') === '1') document.body.classList.add('alto-contraste');
-        const escGuardado = window.localStorage.getItem('jg_escenario_v1');
+        const escGuardado = window.localStorage.getItem('jg_escenario_v1') || 'auto';
+        MODO_ESCENARIO_PREF = escGuardado;
         const selEsc = document.getElementById('selectEscenarioMundo');
-        if (escGuardado && selEsc) {
-          MODO_ESCENARIO_PREF = escGuardado;
-          selEsc.value = escGuardado;
+        if (selEsc) selEsc.value = escGuardado;
+
+        const pielGuardada = window.localStorage.getItem('jg_piel_v1') || 'defecto';
+        const selPiel = document.getElementById('selectPielVisual');
+        if (selPiel) selPiel.value = pielGuardada;
+        aplicarPielVisual();
+
+        if (window.localStorage.getItem('jg_contraste_v1') === '1') {
+          document.body.classList.add('alto-contraste');
         }
       } catch (e) {}
 
-      actualizarEtiquetaEscenario();
       inicializarMundo();
+      actualizarEtiquetaEscenario();
       requestAnimationFrame(actualizarYRenderizarMundo);
 
       actualizarOpcionModoInicio();
-      renderizarTodo();
+      renderizarRanking();
 
-      if (CODIGO_SALA) {
-        sincronizarAhora(false, true);
+      if (CODIGO_SALA && ESTADO_SALA) {
+        renderizarTodo();
+        setInterval(() => { if (!document.hidden) sincronizarAhora(false, false); }, 1100);
         setInterval(() => {
-          if (!document.hidden) sincronizarAhora(false, false);
-        }, 250);
+          if (!document.hidden && ESTADO_SALA?.juego === 'triqui' && ESTADO_SALA?.modo === 'infinito' && !ESTADO_SALA?.ganador && !ESTADO_SALA?.empate) {
+            actualizarRelojesVisibles();
+          }
+        }, 1000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizarAhora(false, true); });
       }
     })();
   </script>
