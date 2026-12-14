@@ -347,16 +347,132 @@ function cargarPromocionesYDirectorio(): array
             $dir = trim((string) ($item['direccion'] ?? ''));
             $tel = trim((string) ($item['telefono'] ?? ''));
             $url = trim((string) ($item['enlace'] ?? ''));
-            if ($nom === '' && $cat === '' && $dir === '' && $tel === '' && $url === '') {
-                continue;
+        if ($nom === '' && $cat === '' && $dir === '' && $tel === '' && $url === '') {
+            continue;
+        }
+        $directorioLimpio[] = [
+            'nombre' => $nom !== '' ? $nom : 'Aliado local',
+            'categoria' => $cat,
+            'direccion' => $dir,
+            'telefono' => $tel,
+            'enlace' => $url,
+        ];
+    }
+}
+
+$promosLimpia = [];
+$fuentesPromos = [];
+if (is_array($rawData['promociones'] ?? null)) {
+    foreach ($rawData['promociones'] as $p) {
+        if (is_array($p)) {
+            $fuentesPromos[] = $p;
+        }
+    }
+}
+if (is_array($rawData['ads'] ?? null)) {
+    foreach ($rawData['ads'] as $ad) {
+        if (is_array($ad)) {
+            $fuentesPromos[] = $ad;
+        }
+    }
+}
+
+$nombresImagenBase = is_array($rawData['nombres_imagenes'] ?? null) ? $rawData['nombres_imagenes'] : [];
+$nombresVideoBase = is_array($rawData['nombres_videos'] ?? null) ? $rawData['nombres_videos'] : [];
+
+foreach ($fuentesPromos as $p) {
+    $ins = trim((string) ($p['insignia'] ?? $p['etiqueta'] ?? ''));
+    $sub = trim((string) ($p['subtitulo'] ?? ''));
+    $tit = trim((string) ($p['titulo'] ?? ''));
+    $txt = trim((string) ($p['texto'] ?? $p['descripcion'] ?? ''));
+    $url = trim((string) ($p['url'] ?? $p['enlace'] ?? ''));
+    $cta = trim((string) ($p['boton'] ?? $p['cta'] ?? ''));
+
+    $titulosImg = is_array($p['nombres_imagenes'] ?? null) ? $p['nombres_imagenes'] : (is_array($p['titulos_imagenes'] ?? null) ? $p['titulos_imagenes'] : $nombresImagenBase);
+    $imgs = [];
+    if (is_array($p['imagenes'] ?? null)) {
+        foreach ($p['imagenes'] as $idx => $im) {
+            if (is_array($im)) {
+                $srcIm = trim((string) ($im['src'] ?? $im['url'] ?? $im['imagen'] ?? ''));
+                $nomIm = limpiarNombreMedia((string) ($im['nombre'] ?? $im['titulo'] ?? $im['alt'] ?? ($titulosImg[$idx] ?? '')), 'Imagen ' . ($idx + 1));
+                if ($srcIm !== '') {
+                    $imgs[] = ['src' => $srcIm, 'nombre' => $nomIm];
+                }
+            } elseif (is_string($im) && trim($im) !== '') {
+                $srcIm = trim($im);
+                $nomIm = limpiarNombreMedia((string) ($titulosImg[$idx] ?? ($tit !== '' ? $tit . ' #' . ($idx + 1) : '')), 'Imagen ' . ($idx + 1));
+                $imgs[] = ['src' => $srcIm, 'nombre' => $nomIm];
             }
-            $directorioLimpio[] = [
-                'nombre' => $nom !== '' ? $nom : 'Aliado local',
-                'categoria' => $cat,
-                'direccion' => $dir,
-                'telefono' => $tel,
-                'enlace' => $url,
-            ];
+        }
+    }
+    $imgSingle = trim((string) ($p['imagen'] ?? ''));
+    if ($imgSingle !== '') {
+        $existeSingle = false;
+        foreach ($imgs as $ex) {
+            if (($ex['src'] ?? '') === $imgSingle) {
+                $existeSingle = true;
+                break;
+            }
+        }
+        if (!$existeSingle) {
+            $nomSingle = limpiarNombreMedia((string) ($p['nombre_imagen'] ?? $p['titulo_imagen'] ?? ($tit !== '' ? $tit : '')), 'Imagen');
+            array_unshift($imgs, ['src' => $imgSingle, 'nombre' => $nomSingle]);
+        }
+    }
+
+    $titulosVid = is_array($p['nombres_videos'] ?? null) ? $p['nombres_videos'] : $nombresVideoBase;
+    $videos = [];
+    if (is_array($p['videos'] ?? null)) {
+        foreach ($p['videos'] as $vIdx => $vd) {
+            if (is_array($vd)) {
+                $srcVd = trim((string) ($vd['src'] ?? $vd['url'] ?? $vd['video'] ?? ''));
+                $nomVd = limpiarNombreMedia((string) ($vd['nombre'] ?? $vd['titulo'] ?? ($titulosVid[$vIdx] ?? '')), 'Video ' . ($vIdx + 1));
+                if ($srcVd !== '') {
+                    $videos[] = ['src' => $srcVd, 'nombre' => $nomVd];
+                }
+            } elseif (is_string($vd) && trim($vd) !== '') {
+                $nomVd = limpiarNombreMedia((string) ($titulosVid[$vIdx] ?? ($tit !== '' ? $tit . ' (Video ' . ($vIdx + 1) . ')' : '')), 'Video ' . ($vIdx + 1));
+                $videos[] = ['src' => trim($vd), 'nombre' => $nomVd];
+            }
+        }
+    }
+    $vidSingle = trim((string) ($p['video'] ?? ''));
+    if ($vidSingle !== '') {
+        $existeVid = false;
+        foreach ($videos as $exV) {
+            if (($exV['src'] ?? '') === $vidSingle) {
+                $existeVid = true;
+                break;
+            }
+        }
+        if (!$existeVid) {
+            $nomVidSingle = limpiarNombreMedia((string) ($p['nombre_video'] ?? $p['titulo_video'] ?? ($tit !== '' ? $tit . ' (Video)' : '')), 'Video');
+            array_unshift($videos, ['src' => $vidSingle, 'nombre' => $nomVidSingle]);
+        }
+    }
+
+    $tieneContenido = ($ins !== '' || $sub !== '' || $tit !== '' || $txt !== '' || $url !== '' || !empty($videos) || !empty($imgs));
+    if (!$tieneContenido) {
+        continue;
+    }
+
+    $promosLimpia[] = [
+        'insignia' => $ins,
+        'subtitulo' => $sub,
+        'titulo' => $tit,
+        'texto' => $txt,
+        'url' => $url,
+        'boton' => $cta,
+        'imagenes' => $imgs,
+        'videos' => $videos,
+    ];
+}
+
+return [
+    'archivo' => basename($rutaActiva),
+    'directorio' => $directorioLimpio,
+    'promociones' => $promosLimpia,
+];
         }
     }
 
