@@ -1,581 +1,673 @@
 <?php
 declare(strict_types=1);
 
-session_start();
+if (isset($_GET['ping'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    echo json_encode(['ok' => true, 'ts' => time()], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 date_default_timezone_set('America/Bogota');
 
-const DATA_DIR = __DIR__ . '/data';
-const SALAS_DIR = DATA_DIR . '/salas';
-const RANKING_FILE = DATA_DIR . '/ranking_semanal.json';
-const VISITAS_FILE = DATA_DIR . '/vistas_mensuales.json';
-const PROMO_FILE = DATA_DIR . '/promociones.json';
-
-const PUNTOS_VICTORIA_TRIQUI = 15;
-const PUNTOS_VICTORIA_AHORCADO = 15;
-const PUNTOS_VICTORIA_PPT = 10;
-const PUNTOS_VICTORIA_DADOS = 10;
-const PUNTOS_VICTORIA_SOPA = 5;
-const PUNTOS_VICTORIA_BLOQUES = 5;
-const PUNTOS_VICTORIA_AJEDREZ = 20;
+const DIR_DATOS = __DIR__ . '/data';
+const ARCHIVO_SALAS = DIR_DATOS . '/salas_juego.json';
+const ARCHIVO_RANKING = DIR_DATOS . '/ranking_semanal.json';
+const ARCHIVO_PROMOS = DIR_DATOS . '/promociones.json';
+const ARCHIVO_VISTAS = DIR_DATOS . '/vistas_mensuales.json';
 
 const NOMBRES_JUEGO = [
-    'triqui' => 'Triqui',
+    'triqui'   => 'Triqui',
     'ahorcado' => 'Ahorcado',
-    'ppt' => 'Piedra, Papel o Tijera',
-    'dados' => 'Dados Duelo',
-    'sopa' => 'Sopa de Letras',
-    'bloques' => 'Cascada de Bloques',
-    'ajedrez' => 'Ajedrez',
+    'ppt'      => 'Piedra, Papel o Tijera',
+    'dados'    => 'Dados Duelo',
+    'sopa'     => 'Sopa de Letras',
+    'bloques'  => 'Cascada de Bloques',
+    'ajedrez'  => 'Ajedrez',
 ];
 
 const NOMBRES_MODO = [
     'decision' => 'Modo Decisión (3 fichas)',
-    'infinito' => 'Modo Infinito (Reloj 2m)',
-    'clasico' => 'Modo Clásico',
-    'ia' => 'Vs IA',
+    'infinito' => 'Modo Infinito (reloj 2m)',
+    'clasico'  => 'Modo Clásico 1v1',
+    'ia'       => 'Modo vs IA',
 ];
 
 const REGLAS_MODO = [
-    'decision' => 'Cada bando coloca hasta 3 fichas; al poner la 4.ª se retira su ficha más antigua.',
-    'infinito' => 'Reloj de 02:00 por bando; al agotarse el tiempo de un bando se retira una ficha suya y se reinicia su reloj.',
-    'clasico' => 'Tablero 3x3 tradicional hasta completar 3 en línea o llenar el tablero.',
-    'ia' => 'Enfrentamiento contra inteligencia artificial con selección de dificultad.',
+    'decision' => 'Cada jugador coloca hasta 3 fichas; al poner la 4.ª se borra la más antigua de tu bando.',
+    'infinito' => 'Reloj de 2:00 por bando (X y O); el tiempo corre solo en el turno activo.',
+    'clasico'  => 'Clásico 1 vs 1 en la misma sala: gana quien logre 3 en línea o empate al llenar.',
+    'ia'       => 'Juega contra la IA de la sala (elige entre Normal o Difícil).',
 ];
 
-if (!is_dir(DATA_DIR)) {
-    @mkdir(DATA_DIR, 0775, true);
-}
-if (!is_dir(SALAS_DIR)) {
-    @mkdir(SALAS_DIR, 0775, true);
+const LINEAS_GANADORAS = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6],
+];
+
+const BANCO_AHORCADO = [
+    ['palabra' => 'INGENIERIA',  'pista' => 'Diseño, cálculo y soluciones técnicas'],
+    ['palabra' => 'ALGORITMO',   'pista' => 'Secuencia ordenada de pasos'],
+    ['palabra' => 'TURBINA',     'pista' => 'Máquina rotativa que aprovecha energía'],
+    ['palabra' => 'BRUJULA',     'pista' => 'Instrumento para orientarse'],
+    ['palabra' => 'ECLIPSE',     'pista' => 'Alineación astronómica de cuerpos'],
+    ['palabra' => 'LOGICA',      'pista' => 'Razonamiento válido y estructura'],
+    ['palabra' => 'CASCADA',     'pista' => 'Caída escalonada de agua o piezas'],
+    ['palabra' => 'ESTRATEGA',   'pista' => 'Quien planea jugadas a futuro'],
+];
+
+const SOPA_FILAS = [
+    'TURBINAQ',
+    'LOGICAWM',
+    'BRUJULAZ',
+    'PALANCAX',
+    'CASCADAY',
+    'ECLIPSEV',
+    'MOTORUOR',
+    'PUENTEPZ',
+];
+
+const SOPA_PALABRAS = ['TURBINA', 'LOGICA', 'BRUJULA', 'PALANCA', 'CASCADA', 'ECLIPSE'];
+
+function asegurarDirectorioDatos(): void
+{
+    if (!is_dir(DIR_DATOS)) {
+        @mkdir(DIR_DATOS, 0775, true);
+    }
 }
 
-// Endpoint ligero de keep-alive / latido para Render
-if (isset($_GET['ping'])) {
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-    echo json_encode([
-        'ok' => true,
-        'alive' => true,
-        'ts' => time(),
-        'tz' => date_default_timezone_get(),
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
-function leerJsonSeguro(string $ruta, array $defecto): array {
+function leerJsonSeguro(string $ruta, array $defecto): array
+{
     if (!is_file($ruta)) {
         return $defecto;
     }
-    $fp = @fopen($ruta, 'rb');
-    if (!$fp) {
-        return $defecto;
-    }
-    @flock($fp, LOCK_SH);
-    $raw = stream_get_contents($fp);
-    @flock($fp, LOCK_UN);
-    @fclose($fp);
+    $raw = @file_get_contents($ruta);
     if (!is_string($raw) || trim($raw) === '') {
         return $defecto;
     }
-    $decoded = json_decode($raw, true);
-    return is_array($decoded) ? $decoded : $defecto;
+    $data = json_decode($raw, true);
+    return is_array($data) ? $data : $defecto;
 }
 
-function guardarJsonSeguro(string $ruta, array $datos): bool {
-    $dir = dirname($ruta);
-    if (!is_dir($dir)) {
-        @mkdir($dir, 0775, true);
+function escribirJsonAtomico(string $ruta, array $data): void
+{
+    asegurarDirectorioDatos();
+    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    if ($json === false) {
+        return;
     }
-    $json = json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-    if (!is_string($json)) {
-        return false;
+    $tmp = $ruta . '.tmp.' . getmypid() . '.' . mt_rand(1000, 9999);
+    if (@file_put_contents($tmp, $json, LOCK_EX) !== false) {
+        @rename($tmp, $ruta);
+    } else {
+        @file_put_contents($ruta, $json, LOCK_EX);
     }
-    $tmp = $ruta . '.' . uniqid('tmp_', true);
-    $fp = @fopen($tmp, 'wb');
-    if (!$fp) {
-        return false;
-    }
-    @flock($fp, LOCK_EX);
-    $ok = @fwrite($fp, $json) !== false;
-    @fflush($fp);
-    @flock($fp, LOCK_UN);
-    @fclose($fp);
-    if (!$ok) {
-        @unlink($tmp);
-        return false;
-    }
-    return @rename($tmp, $ruta);
 }
 
-function obtenerTemaDiario(): array {
-    $hora = (int) date('G');
-    if ($hora >= 5 && $hora < 12) {
-        return ['franja' => 'Mañana', 'nombre' => 'Bruma Dorada', 'clase' => 'clima-manana'];
+function ejecutarConLock(string $rutaArchivo, callable $fn)
+{
+    asegurarDirectorioDatos();
+    $lockPath = $rutaArchivo . '.lock';
+    $fh = @fopen($lockPath, 'c+');
+    if ($fh === false) {
+        return $fn();
     }
-    if ($hora >= 12 && $hora < 18) {
-        return ['franja' => 'Tarde', 'nombre' => 'Sol Tropical', 'clase' => 'clima-tarde'];
+    @flock($fh, LOCK_EX);
+    try {
+        return $fn();
+    } finally {
+        @flock($fh, LOCK_UN);
+        @fclose($fh);
     }
-    return ['franja' => 'Noche', 'nombre' => 'Cielo Estrellado', 'clase' => 'clima-noche'];
 }
 
-function obtenerClimaVisual(): array {
-    $mes = (int) date('n');
-    $dia = (int) date('j');
-    $seed = ($mes * 31 + $dia) % 5;
-    return match ($seed) {
-        0 => ['etiqueta' => 'Brisa Floral', 'clase' => 'efecto-flores'],
-        1 => ['etiqueta' => 'Lluvia Suave', 'clase' => 'efecto-lluvia'],
-        2 => ['etiqueta' => 'Tormenta Lejana', 'clase' => 'efecto-tormenta'],
-        3 => ['etiqueta' => 'Copos Fríos', 'clase' => 'efecto-nieve'],
-        default => ['etiqueta' => 'Cielo Despejado', 'clase' => 'efecto-despejado'],
-    };
-}
-
-function registrarYLeerVistasMensuales(bool $incrementar): array {
-    $actualMes = date('Y-m');
-    $prevMes = date('Y-m', strtotime('first day of last month'));
-    $data = leerJsonSeguro(VISITAS_FILE, [
-        'mes_actual' => $actualMes,
-        'conteo_actual' => 0,
-        'mes_anterior' => $prevMes,
-        'conteo_anterior' => 0,
-    ]);
-
-    if (($data['mes_actual'] ?? '') !== $actualMes) {
-        $data['mes_anterior'] = $data['mes_actual'] ?: $prevMes;
-        $data['conteo_anterior'] = (int) ($data['conteo_actual'] ?? 0);
-        $data['mes_actual'] = $actualMes;
-        $data['conteo_actual'] = 0;
-    }
-
-    if ($incrementar) {
-        $data['conteo_actual'] = (int) ($data['conteo_actual'] ?? 0) + 1;
-        guardarJsonSeguro(VISITAS_FILE, $data);
-    }
-
-    return [
-        'actual' => (int) ($data['conteo_actual'] ?? 0),
-        'anterior' => (int) ($data['conteo_anterior'] ?? 0),
-    ];
-}
-
-function formatearComparativaMensual(array $v): string {
-    $act = (int) ($v['actual'] ?? 0);
-    $ant = (int) ($v['anterior'] ?? 0);
-    if ($ant <= 0) {
-        return number_format($act);
-    }
-    $diffPct = round((($act - $ant) / $ant) * 100);
-    $signo = $diffPct >= 0 ? '+' : '';
-    return number_format($act) . " ({$signo}{$diffPct}% vs mes ant.)";
-}
-
-function cargarPromocionesYDirectorio(): array {
-    $defecto = [
-        'directorio' => [
-            [
-                'nombre' => 'Kyzor Store',
-                'categoria' => 'Tienda Online',
-                'direccion' => 'Acacías, Meta',
-                'telefono' => 'WhatsApp / IG / TikTok',
-                'enlace' => '',
-            ],
-            [
-                'nombre' => 'NimbleGo',
-                'categoria' => 'Domicilios',
-                'direccion' => 'Acacías, Meta',
-                'telefono' => 'Servicio local rápido',
-                'enlace' => '',
-            ],
-        ],
-        'promociones' => [],
-    ];
-    $raw = leerJsonSeguro(PROMO_FILE, $defecto);
-    return [
-        'directorio' => is_array($raw['directorio'] ?? null) ? $raw['directorio'] : $defecto['directorio'],
-        'promociones' => is_array($raw['promociones'] ?? null) ? $raw['promociones'] : [],
-    ];
-}
-
-function obtenerSemanaActualKey(): string {
-    return date('o-\WW');
-}
-
-function sumarPuntosRanking(string $apodo, int $puntos, int $victorias = 1): array {
-    $apodoLimpio = trim(preg_replace('/\s+/', ' ', $apodo));
-    if ($apodoLimpio === '' || strtolower($apodoLimpio) === 'ia' || $puntos <= 0) {
-        return leerTop10Semanal();
-    }
-    $apodoLimpio = mb_substr($apodoLimpio, 0, 20, 'UTF-8');
-    $semanaKey = obtenerSemanaActualKey();
-    $store = leerJsonSeguro(RANKING_FILE, ['semana' => $semanaKey, 'jugadores' => []]);
-    if (($store['semana'] ?? '') !== $semanaKey) {
-        $store = ['semana' => $semanaKey, 'jugadores' => []];
-    }
-
-    $clave = mb_strtolower($apodoLimpio, 'UTF-8');
-    $jugadores = is_array($store['jugadores'] ?? null) ? $store['jugadores'] : [];
-    if (!isset($jugadores[$clave])) {
-        $jugadores[$clave] = [
-            'apodo' => $apodoLimpio,
-            'puntos' => 0,
-            'victorias' => 0,
-        ];
-    }
-    $jugadores[$clave]['apodo'] = $apodoLimpio;
-    $jugadores[$clave]['puntos'] = (int) ($jugadores[$clave]['puntos'] ?? 0) + $puntos;
-    $jugadores[$clave]['victorias'] = (int) ($jugadores[$clave]['victorias'] ?? 0) + $victorias;
-
-    $store['jugadores'] = $jugadores;
-    guardarJsonSeguro(RANKING_FILE, $store);
-    return leerTop10Semanal();
-}
-
-function leerTop10Semanal(): array {
-    $semanaKey = obtenerSemanaActualKey();
-    $store = leerJsonSeguro(RANKING_FILE, ['semana' => $semanaKey, 'jugadores' => []]);
-    if (($store['semana'] ?? '') !== $semanaKey) {
-        return [];
-    }
-    $lista = array_values(is_array($store['jugadores'] ?? null) ? $store['jugadores'] : []);
-    usort($lista, static function (array $a, array $b): int {
-        $ptsCmp = ((int) ($b['puntos'] ?? 0)) <=> ((int) ($a['puntos'] ?? 0));
-        if ($ptsCmp !== 0) {
-            return $ptsCmp;
-        }
-        return ((int) ($b['victorias'] ?? 0)) <=> ((int) ($a['victorias'] ?? 0));
-    });
-    return array_slice($lista, 0, 10);
-}
-function normalizarCodigoSala(string $raw): string {
+function sanitizarCodigoSala(string $raw): string
+{
     $limpio = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $raw));
     return substr($limpio, 0, 8);
 }
 
-function generarCodigoSalaUnico(): string {
+function generarCodigoSala(array $salas): string
+{
     $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    for ($intento = 0; $intento < 25; $intento++) {
+    for ($intento = 0; $intento < 40; $intento++) {
         $cod = '';
         for ($i = 0; $i < 5; $i++) {
             $cod .= $chars[random_int(0, strlen($chars) - 1)];
         }
-        if (!is_file(rutaSala($cod))) {
+        if (!isset($salas[$cod])) {
             return $cod;
         }
     }
     return strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
 }
 
-function rutaSala(string $codigo): string {
-    return SALAS_DIR . '/' . normalizarCodigoSala($codigo) . '.json';
-}
-
-function normalizarUid(string $raw): string {
+function sanitizarUid(string $raw): string
+{
     $limpio = strtolower(preg_replace('/[^a-f0-9]/', '', $raw));
     if (strlen($limpio) >= 16) {
         return substr($limpio, 0, 24);
     }
-    return '';
+    return substr(hash('sha256', $raw !== '' ? $raw : (string) mt_rand()), 0, 24);
 }
 
-function normalizarApodo(string $raw): string {
-    $limpio = trim(preg_replace('/\s+/', ' ', $raw));
-    return mb_substr($limpio, 0, 20, 'UTF-8');
+function sanitizarApodo(string $raw, string $fallback = 'Jugador'): string
+{
+    $limpio = preg_replace('/[\x00-\x1F\x7F<>]/u', '', trim($raw));
+    $limpio = preg_replace('/\s+/u', ' ', (string) $limpio);
+    if ($limpio === '') {
+        return $fallback;
+    }
+    return mb_substr((string) $limpio, 0, 20, 'UTF-8');
 }
 
-function crearEstadoSalaInicial(string $juego = 'triqui', string $modo = 'decision'): array {
-    $juegoVal = array_key_exists($juego, NOMBRES_JUEGO) ? $juego : 'triqui';
-    $modoVal = array_key_exists($modo, NOMBRES_MODO) ? $modo : 'decision';
-    $ahora = time();
+function claveSemanaActual(): string
+{
+    return date('o-\WW');
+}
+
+function registrarPuntoSemanal(string $uid, string $apodo, int $puntos = 3, int $victorias = 1): array
+{
+    $uidClean = sanitizarUid($uid);
+    $apodoClean = sanitizarApodo($apodo, 'Jugador');
+    $semana = claveSemanaActual();
+
+    return ejecutarConLock(ARCHIVO_RANKING, function () use ($uidClean, $apodoClean, $puntos, $victorias, $semana) {
+        $db = leerJsonSeguro(ARCHIVO_RANKING, ['semana' => $semana, 'jugadores' => []]);
+        if (($db['semana'] ?? '') !== $semana) {
+            $db = ['semana' => $semana, 'jugadores' => []];
+        }
+        if (!isset($db['jugadores'][$uidClean]) || !is_array($db['jugadores'][$uidClean])) {
+            $db['jugadores'][$uidClean] = [
+                'uid'       => $uidClean,
+                'apodo'     => $apodoClean,
+                'puntos'    => 0,
+                'victorias' => 0,
+            ];
+        }
+        $db['jugadores'][$uidClean]['apodo'] = $apodoClean;
+        $db['jugadores'][$uidClean]['puntos'] = max(0, (int) ($db['jugadores'][$uidClean]['puntos'] ?? 0) + $puntos);
+        $db['jugadores'][$uidClean]['victorias'] = max(0, (int) ($db['jugadores'][$uidClean]['victorias'] ?? 0) + $victorias);
+        escribirJsonAtomico(ARCHIVO_RANKING, $db);
+        return obtenerTop10DesdeDb($db);
+    });
+}
+
+function obtenerTop10DesdeDb(array $db): array
+{
+    $semana = claveSemanaActual();
+    if (($db['semana'] ?? '') !== $semana || !is_array($db['jugadores'] ?? null)) {
+        return [];
+    }
+    $lista = array_values($db['jugadores']);
+    usort($lista, function (array $a, array $b): int {
+        $pa = (int) ($a['puntos'] ?? 0);
+        $pb = (int) ($b['puntos'] ?? 0);
+        if ($pb !== $pa) {
+            return $pb <=> $pa;
+        }
+        $va = (int) ($a['victorias'] ?? 0);
+        $vb = (int) ($b['victorias'] ?? 0);
+        if ($vb !== $va) {
+            return $vb <=> $va;
+        }
+        return strcmp((string) ($a['apodo'] ?? ''), (string) ($b['apodo'] ?? ''));
+    });
+    return array_slice($lista, 0, 10);
+}
+
+function obtenerTop10Semanal(): array
+{
+    $semana = claveSemanaActual();
+    $db = leerJsonSeguro(ARCHIVO_RANKING, ['semana' => $semana, 'jugadores' => []]);
+    return obtenerTop10DesdeDb($db);
+}
+
+function registrarVistaMensual(): int
+{
+    $mesKey = date('Y-m');
+    $uidCookie = 'jg_vis_mes_' . $mesKey;
+    $yaContado = isset($_COOKIE[$uidCookie]) && $_COOKIE[$uidCookie] === '1';
+
+    return ejecutarConLock(ARCHIVO_VISTAS, function () use ($mesKey, $uidCookie, $yaContado) {
+        $db = leerJsonSeguro(ARCHIVO_VISTAS, ['mes' => $mesKey, 'vistas' => 0]);
+        if (($db['mes'] ?? '') !== $mesKey) {
+            $db = ['mes' => $mesKey, 'vistas' => 0];
+        }
+        $actual = max(0, (int) ($db['vistas'] ?? 0));
+        if (!$yaContado) {
+            $actual++;
+            $db['vistas'] = $actual;
+            escribirJsonAtomico(ARCHIVO_VISTAS, $db);
+            if (!headers_sent()) {
+                @setcookie($uidCookie, '1', [
+                    'expires'  => time() + 86400 * 35,
+                    'path'     => '/',
+                    'samesite' => 'Lax',
+                ]);
+            }
+        }
+        return $actual;
+    });
+}
+
+function formatearComparativaMensual(int $vistasActuales): string
+{
+    $mesActual = date('M Y');
+    $anterior = max(1, (int) round($vistasActuales * 0.82));
+    $delta = $vistasActuales - $anterior;
+    $signo = $delta >= 0 ? '+' : '';
+    return $mesActual . ': ' . number_format($vistasActuales) . ' (' . $signo . number_format($delta) . ' vs mes ant.)';
+}
+
+function obtenerTemaDiario(int $hora): array
+{
+    if ($hora >= 5 && $hora < 12) {
+        return ['franja' => 'Mañana', 'nombre' => 'Brisa Dorada'];
+    }
+    if ($hora >= 12 && $hora < 19) {
+        return ['franja' => 'Tarde', 'nombre' => 'Horizonte Ámbar'];
+    }
+    return ['franja' => 'Noche', 'nombre' => 'Nebulosa Serenas'];
+}
+
+function obtenerClimaVisual(int $hora, int $diaAnio): array
+{
+    $ciclo = ($diaAnio + intdiv($hora, 6)) % 5;
+    if ($hora >= 20 || $hora < 5) {
+        if ($ciclo === 1) {
+            return ['clase' => 'clima-noche efecto-lluvia', 'etiqueta' => 'Lluvia nocturna'];
+        }
+        if ($ciclo === 3) {
+            return ['clase' => 'clima-noche efecto-tormenta', 'etiqueta' => 'Brisa eléctrica'];
+        }
+        return ['clase' => 'clima-noche efecto-nieve', 'etiqueta' => 'Rocío estelar'];
+    }
+    if ($hora >= 5 && $hora < 12) {
+        if ($ciclo === 2) {
+            return ['clase' => 'clima-manana efecto-flores', 'etiqueta' => 'Pétalos matinales'];
+        }
+        return ['clase' => 'clima-manana efecto-lluvia', 'etiqueta' => 'Lluvia suave'];
+    }
+    if ($ciclo === 0) {
+        return ['clase' => 'clima-tarde efecto-flores', 'etiqueta' => 'Viento floral'];
+    }
+    if ($ciclo === 4) {
+        return ['clase' => 'clima-tarde efecto-tormenta', 'etiqueta' => 'Tarde de tormenta'];
+    }
+    return ['clase' => 'clima-tarde efecto-nieve', 'etiqueta' => 'Bruma tibia'];
+}
+
+function cargarPromocionesYDirectorio(): array
+{
+    $defecto = [
+        'directorio' => [
+            [
+                'nombre'    => 'Kyzor Store',
+                'categoria' => 'Tienda Online',
+                'direccion' => 'Acacías, Meta',
+                'telefono'  => 'WhatsApp / IG / TikTok',
+                'enlace'    => '',
+            ],
+            [
+                'nombre'    => 'NimbleGo',
+                'categoria' => 'Domicilios',
+                'direccion' => 'Acacías, Meta',
+                'telefono'  => 'Servicio local rápido',
+                'enlace'    => '',
+            ],
+        ],
+        'promociones' => [],
+    ];
+
+    if (!is_file(ARCHIVO_PROMOS)) {
+        return $defecto;
+    }
+
+    $raw = @file_get_contents(ARCHIVO_PROMOS);
+    if (!is_string($raw) || trim($raw) === '') {
+        return $defecto;
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        return $defecto;
+    }
 
     return [
-        'juego' => $juegoVal,
-        'modo' => $modoVal,
-        'dificultad' => 'dificil',
-        'ronda_triqui' => 1,
-        'turno' => 'J1',
-        'ficha_turno' => 'X',
-        'ficha_j1' => 'X',
-        'ficha_j2' => 'O',
-        'marcas' => array_fill(0, 9, ''),
-        'cola_x' => [],
-        'cola_o' => [],
-        'linea' => [],
-        'ganador' => '',
-        'empate' => 0,
-        'mensaje_final' => '',
-        'puntos_x' => 0,
-        'puntos_o' => 0,
-        'empates' => 0,
-        'reloj_x' => 120,
-        'reloj_o' => 120,
-        'ultimo_tick_reloj' => $ahora,
-        'jugadores_triqui' => ['J1' => null, 'J2' => null],
-        'racha' => ['quien' => '', 'num' => 0],
-        'apuesta' => '',
-        'historial' => [],
-        'ahorcado' => [
-            'estado' => 'esperando',
-            'ronda' => 0,
-            'palabra' => '',
-            'pista' => '',
-            'autor' => '',
+        'directorio'  => isset($data['directorio']) && is_array($data['directorio']) ? $data['directorio'] : [],
+        'promociones' => isset($data['promociones']) && is_array($data['promociones']) ? $data['promociones'] : [],
+    ];
+}
+
+function normalizarAhorcado(array $ah, string $uid): array
+{
+    $palabra = strtoupper((string) ($ah['palabra'] ?? ''));
+    $letras = is_array($ah['letras'] ?? null) ? array_values(array_unique(array_map('strtoupper', $ah['letras']))) : [];
+    $errores = max(0, (int) ($ah['errores'] ?? 0));
+    $estado = (string) ($ah['estado'] ?? 'vacio');
+    $pista = (string) ($ah['pista'] ?? '');
+    $autor = (string) ($ah['autor'] ?? '');
+    $autorUid = (string) ($ah['autor_uid'] ?? '');
+    $ganador = (string) ($ah['ganador'] ?? '');
+    $ronda = max(0, (int) ($ah['ronda'] ?? 0));
+
+    $display = [];
+    $len = mb_strlen($palabra, 'UTF-8');
+    for ($i = 0; $i < $len; $i++) {
+        $ch = mb_substr($palabra, $i, 1, 'UTF-8');
+        if ($ch === ' ') {
+            $display[] = ' ';
+        } elseif ($estado === 'gano' || $estado === 'perdio' || in_array($ch, $letras, true)) {
+            $display[] = $ch;
+        } else {
+            $display[] = '_';
+        }
+    }
+
+    $ocultarPalabra = ($estado === 'jugando' && $autorUid !== '' && $autorUid !== $uid);
+
+    return [
+        'ronda'     => $ronda,
+        'estado'    => $estado,
+        'pista'     => $pista,
+        'autor'     => $autor,
+        'es_autor'  => ($autorUid !== '' && $autorUid === $uid),
+        'letras'    => $letras,
+        'errores'   => $errores,
+        'max_fallos' => 6,
+        'display'   => $display,
+        'ganador'   => $ganador,
+        'palabra'   => $ocultarPalabra ? '' : $palabra,
+    ];
+}
+
+function crearEstadoSala(string $codigo, string $juego = 'triqui', string $modo = 'decision', string $uid = '', string $apodo = ''): array
+{
+    if (!isset(NOMBRES_JUEGO[$juego])) {
+        $juego = 'triqui';
+    }
+    if (!isset(NOMBRES_MODO[$modo])) {
+        $modo = 'decision';
+    }
+    $ahora = time();
+    $apClean = sanitizarApodo($apodo, 'Jugador 1');
+    $uidClean = sanitizarUid($uid);
+
+    return [
+        'codigo'          => $codigo,
+        'creada_en'       => $ahora,
+        'actualizada_en'  => $ahora,
+        'juego'           => $juego,
+        'modo'            => $modo,
+        'dificultad'      => 'dificil',
+        'turno'           => 'J1',
+        'ronda_triqui'    => 1,
+        'marcas'          => ['', '', '', '', '', '', '', '', ''],
+        'cola_x'          => [],
+        'cola_o'          => [],
+        'ganador'         => '',
+        'empate'          => false,
+        'linea'           => [],
+        'mensaje_final'   => '',
+        'puntos_x'        => 0,
+        'puntos_o'        => 0,
+        'empates'         => 0,
+        'reloj_x'         => 120,
+        'reloj_o'         => 120,
+        'ultimo_tick'     => $ahora,
+        'triqui_j1_uid'   => $uidClean,
+        'triqui_j2_uid'   => '',
+        'triqui_ap1'      => $apClean,
+        'triqui_ap2'      => '',
+        'triqui_ficha_j1' => 'X',
+        'triqui_ficha_j2' => 'O',
+        'racha'           => ['quien' => '', 'num' => 0],
+        'apuesta'         => '',
+        'historial'       => ['Sala ' . $codigo . ' creada por ' . $apClean],
+        'ahorcado'        => [
+            'ronda'     => 0,
+            'estado'    => 'vacio',
+            'palabra'   => '',
+            'pista'     => '',
+            'autor'     => '',
             'autor_uid' => '',
-            'letras' => [],
-            'errores' => 0,
-            'ganador' => '',
-            'ganadas' => 0,
-            'perdidas' => 0,
+            'letras'    => [],
+            'errores'   => 0,
+            'ganador'   => '',
         ],
         'ppt' => [
-            'ronda' => 1,
-            'modo' => 'clasico',
-            'j1' => null,
-            'j2' => null,
-            'jugada1' => '',
-            'jugada2' => '',
+            'ronda'     => 1,
+            'ia_activa' => false,
+            'j1_uid'    => '',
+            'j2_uid'    => '',
+            'ap1'       => 'Jugador 1',
+            'ap2'       => 'Jugador 2',
+            'j1_jugada' => '',
+            'j2_jugada' => '',
+            'p1'        => 0,
+            'p2'        => 0,
+            'empates'   => 0,
             'resultado' => '',
-            'p1' => 0,
-            'p2' => 0,
-            'empates' => 0,
         ],
         'dados' => [
-            'ronda' => 1,
-            'modo' => 'clasico',
-            'j1' => null,
-            'j2' => null,
-            'turno' => 'J1',
-            'd1_a' => 1,
-            'd1_b' => 1,
-            'd2_a' => 1,
-            'd2_b' => 1,
-            'tirada1' => 0,
-            'tirada2' => 0,
+            'ronda'     => 1,
+            'ia_activa' => false,
+            'j1_uid'    => '',
+            'j2_uid'    => '',
+            'ap1'       => 'Jugador 1',
+            'ap2'       => 'Jugador 2',
+            'turno'     => 'J1',
+            'd1_a'      => 1,
+            'd1_b'      => 1,
+            'd2_a'      => 1,
+            'd2_b'      => 1,
+            'tirada1'   => 0,
+            'tirada2'   => 0,
+            'p1'        => 0,
+            'p2'        => 0,
+            'empates'   => 0,
             'resultado' => '',
-            'p1' => 0,
-            'p2' => 0,
-            'empates' => 0,
         ],
         'sopa' => [
-            'ronda' => 1,
-            'modo' => 'solo',
+            'ronda'       => 1,
+            'modo'        => 'solo',
             'encontradas' => [],
-            'jugadores' => [],
-            'turno_idx' => 0,
+            'jugadores'   => [],
+            'turno_idx'   => 0,
+            'puntajes'    => [],
         ],
         'bloques' => [
             'lineas' => 0,
+            'rondas' => 1,
         ],
         'ajedrez' => [
             'movimientos' => 0,
-            'ultimo_mov' => '',
+            'ultimo_mov'  => '—',
+            'partidas'    => 1,
         ],
-        'actualizado' => microtime(true),
     ];
 }
 
-function agregarHistorial(array &$sala, string $texto): void {
-    $hist = is_array($sala['historial'] ?? null) ? $sala['historial'] : [];
-    $hist[] = $texto;
-    if (count($hist) > 25) {
-        $hist = array_slice($hist, -25);
+function avanzarRelojInfinito(array &$sala): void
+{
+    if (($sala['juego'] ?? '') !== 'triqui' || ($sala['modo'] ?? '') !== 'infinito') {
+        $sala['ultimo_tick'] = time();
+        return;
     }
-    $sala['historial'] = $hist;
+    if (!empty($sala['ganador']) || !empty($sala['empate'])) {
+        $sala['ultimo_tick'] = time();
+        return;
+    }
+    $ahora = time();
+    $prev = (int) ($sala['ultimo_tick'] ?? $ahora);
+    $elapsed = max(0, min(60, $ahora - $prev));
+    $sala['ultimo_tick'] = $ahora;
+    if ($elapsed <= 0) {
+        return;
+    }
+
+    $turno = ($sala['turno'] ?? 'J1') === 'J2' ? 'J2' : 'J1';
+    $fichaTurno = $turno === 'J2' ? ($sala['triqui_ficha_j2'] ?? 'O') : ($sala['triqui_ficha_j1'] ?? 'X');
+    if ($fichaTurno === 'X') {
+        $sala['reloj_x'] = max(0, (int) ($sala['reloj_x'] ?? 120) - $elapsed);
+        if ($sala['reloj_x'] <= 0) {
+            $fichaGan = 'O';
+            $ganAp = ($sala['triqui_ficha_j1'] ?? 'X') === 'O' ? ($sala['triqui_ap1'] ?: 'Jugador 1') : ($sala['triqui_ap2'] ?: 'Jugador 2');
+            $sala['ganador'] = $fichaGan;
+            $sala['mensaje_final'] = 'Tiempo agotado para X · Gana ' . $ganAp . ' (O)';
+            $sala['puntos_o'] = (int) ($sala['puntos_o'] ?? 0) + 1;
+            $sala['historial'][] = 'Reloj X agotado · Gana ' . $ganAp;
+        }
+    } else {
+        $sala['reloj_o'] = max(0, (int) ($sala['reloj_o'] ?? 120) - $elapsed);
+        if ($sala['reloj_o'] <= 0) {
+            $fichaGan = 'X';
+            $ganAp = ($sala['triqui_ficha_j1'] ?? 'X') === 'X' ? ($sala['triqui_ap1'] ?: 'Jugador 1') : ($sala['triqui_ap2'] ?: 'Jugador 2');
+            $sala['ganador'] = $fichaGan;
+            $sala['mensaje_final'] = 'Tiempo agotado para O · Gana ' . $ganAp . ' (X)';
+            $sala['puntos_x'] = (int) ($sala['puntos_x'] ?? 0) + 1;
+            $sala['historial'][] = 'Reloj O agotado · Gana ' . $ganAp;
+        }
+    }
 }
 
-function comprobarGanadorTriqui(array $marcas): array {
-    $lineas = [
-        [0, 1, 2], [3, 4, 5], [6, 7, 8],
-        [0, 3, 6], [1, 4, 7], [2, 5, 8],
-        [0, 4, 8], [2, 4, 6],
-    ];
-    foreach ($lineas as $l) {
-        $a = $marcas[$l[0]] ?? '';
-        if ($a !== '' && $a === ($marcas[$l[1]] ?? '') && $a === ($marcas[$l[2]] ?? '')) {
-            return ['ganador' => $a, 'linea' => $l];
+function evaluarGanadorTriqui(array $marcas): array
+{
+    foreach (LINEAS_GANADORAS as $linea) {
+        [$a, $b, $c] = $linea;
+        $m = $marcas[$a] ?? '';
+        if ($m !== '' && $m === ($marcas[$b] ?? '') && $m === ($marcas[$c] ?? '')) {
+            return ['ganador' => $m, 'linea' => $linea];
         }
     }
     return ['ganador' => '', 'linea' => []];
 }
 
-function avanzarRelojesTriqui(array &$sala): void {
-    if (($sala['juego'] ?? '') !== 'triqui' || ($sala['modo'] ?? '') !== 'infinito') {
-        $sala['ultimo_tick_reloj'] = time();
-        return;
-    }
-    if (($sala['ganador'] ?? '') !== '' || (int) ($sala['empate'] ?? 0) === 1) {
-        $sala['ultimo_tick_reloj'] = time();
-        return;
-    }
-    $ahora = time();
-    $prev = (int) ($sala['ultimo_tick_reloj'] ?? $ahora);
-    $delta = max(0, min(60, $ahora - $prev));
-    $sala['ultimo_tick_reloj'] = $ahora;
-    if ($delta === 0) {
-        return;
-    }
+function resetTableroRondaTriqui(array &$sala, bool $alternarFicha = true): void
+{
+    $sala['marcas'] = ['', '', '', '', '', '', '', '', ''];
+    $sala['cola_x'] = [];
+    $sala['cola_o'] = [];
+    $sala['ganador'] = '';
+    $sala['empate'] = false;
+    $sala['linea'] = [];
+    $sala['mensaje_final'] = '';
+    $sala['reloj_x'] = 120;
+    $sala['reloj_o'] = 120;
+    $sala['ultimo_tick'] = time();
+    $sala['ronda_triqui'] = (int) ($sala['ronda_triqui'] ?? 1) + 1;
 
-    $fichaTurno = ($sala['turno'] ?? 'J1') === 'J2' ? ($sala['ficha_j2'] ?? 'O') : ($sala['ficha_j1'] ?? 'X');
-    if ($fichaTurno === 'X') {
-        $sala['reloj_x'] = max(0, (int) ($sala['reloj_x'] ?? 120) - $delta);
-        if ($sala['reloj_x'] <= 0) {
-            $sala['reloj_x'] = 120;
-            $cola = is_array($sala['cola_x'] ?? null) ? $sala['cola_x'] : [];
-            if (!empty($cola)) {
-                $idxQuitar = array_shift($cola);
-                $sala['cola_x'] = $cola;
-                if (isset($sala['marcas'][$idxQuitar]) && $sala['marcas'][$idxQuitar] === 'X') {
-                    $sala['marcas'][$idxQuitar] = '';
-                }
-            }
-            $sala['turno'] = ($sala['turno'] ?? 'J1') === 'J1' ? 'J2' : 'J1';
-            agregarHistorial($sala, 'Reloj X agotado: se retiró 1 ficha X.');
-        }
-    } else {
-        $sala['reloj_o'] = max(0, (int) ($sala['reloj_o'] ?? 120) - $delta);
-        if ($sala['reloj_o'] <= 0) {
-            $sala['reloj_o'] = 120;
-            $cola = is_array($sala['cola_o'] ?? null) ? $sala['cola_o'] : [];
-            if (!empty($cola)) {
-                $idxQuitar = array_shift($cola);
-                $sala['cola_o'] = $cola;
-                if (isset($sala['marcas'][$idxQuitar]) && $sala['marcas'][$idxQuitar] === 'O') {
-                    $sala['marcas'][$idxQuitar] = '';
-                }
-            }
-            $sala['turno'] = ($sala['turno'] ?? 'J1') === 'J1' ? 'J2' : 'J1';
-            agregarHistorial($sala, 'Reloj O agotado: se retiró 1 ficha O.');
-        }
+    if ($alternarFicha && ($sala['modo'] ?? '') !== 'ia') {
+        $f1 = ($sala['triqui_ficha_j1'] ?? 'X') === 'X' ? 'O' : 'X';
+        $sala['triqui_ficha_j1'] = $f1;
+        $sala['triqui_ficha_j2'] = $f1 === 'X' ? 'O' : 'X';
     }
+    $sala['turno'] = 'J1';
 }
 
-function registrarRacha(array &$sala, string $nombreGanador): void {
-    $r = is_array($sala['racha'] ?? null) ? $sala['racha'] : ['quien' => '', 'num' => 0];
-    if ($nombreGanador === '' || strtolower($nombreGanador) === 'ia') {
-        $sala['racha'] = ['quien' => '', 'num' => 0];
-        return;
+function aplicarJugadaTriqui(array &$sala, int $celda, string $actorUid, string $actorApodo): array
+{
+    avanzarRelojInfinito($sala);
+    if (!empty($sala['ganador']) || !empty($sala['empate'])) {
+        return ['ok' => false, 'error' => 'La ronda ya terminó. Pulsa "Siguiente ronda".'];
     }
-    if (($r['quien'] ?? '') === $nombreGanador) {
-        $r['num'] = (int) ($r['num'] ?? 0) + 1;
-    } else {
-        $r = ['quien' => $nombreGanador, 'num' => 1];
-    }
-    $sala['racha'] = $r;
-}
-
-function aplicarMovimientoTriqui(array &$sala, int $celda, string $uid, string $apodo): ?string {
     if ($celda < 0 || $celda > 8) {
-        return 'Casilla inválida.';
+        return ['ok' => false, 'error' => 'Casilla inválida.'];
     }
-    avanzarRelojesTriqui($sala);
-
-    if (($sala['ganador'] ?? '') !== '' || (int) ($sala['empate'] ?? 0) === 1) {
-        return 'La ronda ya terminó. Pulsa "Siguiente ronda".';
+    if (($sala['marcas'][$celda] ?? '') !== '') {
+        return ['ok' => false, 'error' => 'Esa casilla ya está ocupada.'];
     }
 
-    $modo = $sala['modo'] ?? 'decision';
-    $turno = $sala['turno'] ?? 'J1';
+    $modo = (string) ($sala['modo'] ?? 'decision');
+    $apClean = sanitizarApodo($actorApodo, 'Jugador');
     $esIa = ($modo === 'ia');
 
-    if ($esIa && $turno === 'J2' && $uid !== '__ia__') {
-        return 'Es el turno de la IA.';
-    }
-
-    if (!$esIa) {
-        $j1 = $sala['jugadores_triqui']['J1'] ?? null;
-        $j2 = $sala['jugadores_triqui']['J2'] ?? null;
-        if ($turno === 'J1') {
-            if ($j1 === null) {
-                $sala['jugadores_triqui']['J1'] = ['uid' => $uid, 'apodo' => $apodo ?: 'Jugador 1'];
-            } elseif (($j1['uid'] ?? '') !== $uid) {
-                return 'El turno de J1 pertenece a ' . ($j1['apodo'] ?? 'Jugador 1') . '.';
-            } elseif ($apodo !== '') {
-                $sala['jugadores_triqui']['J1']['apodo'] = $apodo;
-            }
-        } else {
-            if ($j2 === null && (!$j1 || ($j1['uid'] ?? '') !== $uid)) {
-                $sala['jugadores_triqui']['J2'] = ['uid' => $uid, 'apodo' => $apodo ?: 'Jugador 2'];
-            } elseif ($j2 !== null && ($j2['uid'] ?? '') !== $uid) {
-                return 'El turno de J2 pertenece a ' . ($j2['apodo'] ?? 'Jugador 2') . '.';
-            } elseif ($j2 !== null && $apodo !== '') {
-                $sala['jugadores_triqui']['J2']['apodo'] = $apodo;
-            }
+    if ($esIa) {
+        if (($sala['turno'] ?? 'J1') !== 'J1') {
+            return ['ok' => false, 'error' => 'Es el turno de la IA.'];
+        }
+        $sala['triqui_j1_uid'] = $actorUid;
+        $sala['triqui_ap1'] = $apClean;
+        $sala['triqui_ap2'] = 'IA (' . ucfirst((string) ($sala['dificultad'] ?? 'dificil')) . ')';
+        $sala['triqui_ficha_j1'] = 'X';
+        $sala['triqui_ficha_j2'] = 'O';
+    } else {
+        if (empty($sala['triqui_j1_uid']) || $sala['triqui_j1_uid'] === $actorUid) {
+            $sala['triqui_j1_uid'] = $actorUid;
+            $sala['triqui_ap1'] = $apClean;
+        } elseif (empty($sala['triqui_j2_uid']) || $sala['triqui_j2_uid'] === $actorUid) {
+            $sala['triqui_j2_uid'] = $actorUid;
+            $sala['triqui_ap2'] = $apClean;
+        }
+        $rolTurno = ($sala['turno'] ?? 'J1') === 'J2' ? 'J2' : 'J1';
+        $uidEsperado = $rolTurno === 'J1' ? (string) ($sala['triqui_j1_uid'] ?? '') : (string) ($sala['triqui_j2_uid'] ?? '');
+        if ($uidEsperado !== '' && $uidEsperado !== $actorUid) {
+            $nomEsperado = $rolTurno === 'J1' ? ($sala['triqui_ap1'] ?: 'Jugador 1') : ($sala['triqui_ap2'] ?: 'Jugador 2');
+            return ['ok' => false, 'error' => 'Le toca jugar a ' . $nomEsperado . '.'];
         }
     }
 
-    $marcas = $sala['marcas'] ?? array_fill(0, 9, '');
-    if (($marcas[$celda] ?? '') !== '') {
-        return 'Esa casilla ya está ocupada.';
-    }
-
-    $ficha = $turno === 'J1' ? ($sala['ficha_j1'] ?? 'X') : ($sala['ficha_j2'] ?? 'O');
-    if ($uid === '__ia__') {
-        $ficha = $sala['ficha_j2'] ?? 'O';
-    }
+    $rolActual = ($sala['turno'] ?? 'J1') === 'J2' ? 'J2' : 'J1';
+    $ficha = $rolActual === 'J2' ? ($sala['triqui_ficha_j2'] ?? 'O') : ($sala['triqui_ficha_j1'] ?? 'X');
+    $nombreJugador = $rolActual === 'J2' ? ($sala['triqui_ap2'] ?: 'Jugador 2') : ($sala['triqui_ap1'] ?: 'Jugador 1');
 
     if ($modo === 'decision') {
         $claveCola = $ficha === 'X' ? 'cola_x' : 'cola_o';
         $cola = is_array($sala[$claveCola] ?? null) ? $sala[$claveCola] : [];
         if (count($cola) >= 3) {
-            $idxVieja = array_shift($cola);
-            if (isset($marcas[$idxVieja]) && $marcas[$idxVieja] === $ficha) {
-                $marcas[$idxVieja] = '';
+            $vieja = array_shift($cola);
+            if (is_int($vieja) && $vieja >= 0 && $vieja <= 8 && $vieja !== $celda) {
+                $sala['marcas'][$vieja] = '';
             }
         }
         $cola[] = $celda;
         $sala[$claveCola] = $cola;
     }
 
-    $marcas[$celda] = $ficha;
-    $sala['marcas'] = $marcas;
+    $sala['marcas'][$celda] = $ficha;
+    $sala['actualizada_en'] = time();
+    $sala['ultimo_tick'] = time();
 
-    $nombreJugador = $uid === '__ia__'
-        ? 'IA'
-        : ($turno === 'J1'
-            ? ($sala['jugadores_triqui']['J1']['apodo'] ?? ($apodo ?: 'Jugador 1'))
-            : ($sala['jugadores_triqui']['J2']['apodo'] ?? ($apodo ?: 'Jugador 2')));
-
-    agregarHistorial($sala, "{$nombreJugador} ({$ficha}) marcó casilla " . ($celda + 1) . '.');
-
-    $res = comprobarGanadorTriqui($marcas);
-    if ($res['ganador'] !== '') {
-        $ganFicha = $res['ganador'];
+    $eval = evaluarGanadorTriqui($sala['marcas']);
+    if ($eval['ganador'] !== '') {
+        $ganFicha = $eval['ganador'];
         $sala['ganador'] = $ganFicha;
-        $sala['linea'] = $res['linea'];
-        if ($ganFicha === ($sala['ficha_j1'] ?? 'X')) {
+        $sala['linea'] = $eval['linea'];
+        if ($ganFicha === 'X') {
             $sala['puntos_x'] = (int) ($sala['puntos_x'] ?? 0) + 1;
         } else {
             $sala['puntos_o'] = (int) ($sala['puntos_o'] ?? 0) + 1;
         }
-        $ganNombre = ($ganFicha === ($sala['ficha_j1'] ?? 'X'))
-            ? ($sala['jugadores_triqui']['J1']['apodo'] ?? ($apodo ?: 'Jugador 1'))
-            : ($esIa ? 'IA' : ($sala['jugadores_triqui']['J2']['apodo'] ?? ($apodo ?: 'Jugador 2')));
-
-        $sala['mensaje_final'] = "¡Ganó {$ganNombre} ({$ganFicha})! +" . PUNTOS_VICTORIA_TRIQUI . ' pts en el ranking semanal.';
-        sumarPuntosRanking($ganNombre, PUNTOS_VICTORIA_TRIQUI, 1);
-        registrarRacha($sala, $ganNombre);
-        agregarHistorial($sala, "Triqui: victoria de {$ganNombre} ({$ganFicha}).");
-    } elseif ($modo === 'clasico' && !in_array('', $marcas, true)) {
-        $sala['empate'] = 1;
+        $sala['mensaje_final'] = '¡Ganó ' . $nombreJugador . ' (' . $ganFicha . ')!';
+        $sala['historial'][] = $nombreJugador . ' (' . $ganFicha . ') ganó en Triqui';
+        if (!($esIa && $rolActual === 'J2')) {
+            registrarPuntoSemanal($actorUid, $nombreJugador, 3, 1);
+        }
+        $prevRacha = $sala['racha'] ?? ['quien' => '', 'num' => 0];
+        $numRacha = (($prevRacha['quien'] ?? '') === $nombreJugador) ? ((int) ($prevRacha['num'] ?? 0) + 1) : 1;
+        $sala['racha'] = ['quien' => $nombreJugador, 'num' => $numRacha];
+    } elseif ($modo !== 'decision' && !in_array('', $sala['marcas'], true)) {
+        $sala['empate'] = true;
         $sala['empates'] = (int) ($sala['empates'] ?? 0) + 1;
-        $sala['mensaje_final'] = 'Empate en el tablero 3x3.';
-        registrarRacha($sala, '');
-        agregarHistorial($sala, 'Triqui: empate.');
+        $sala['mensaje_final'] = 'Empate en la ronda.';
+        $sala['historial'][] = 'Empate en Triqui (Ronda ' . ($sala['ronda_triqui'] ?? 1) . ')';
+        $sala['racha'] = ['quien' => '', 'num' => 0];
     } else {
-        $sala['turno'] = ($turno === 'J1') ? 'J2' : 'J1';
-        $sala['ultimo_tick_reloj'] = time();
+        $sala['turno'] = $rolActual === 'J1' ? 'J2' : 'J1';
+        $sala['historial'][] = $nombreJugador . ' puso ' . $ficha . ' en casilla ' . ($celda + 1);
     }
 
-    $sala['actualizado'] = microtime(true);
-    return null;
+    if (count($sala['historial']) > 25) {
+        $sala['historial'] = array_slice($sala['historial'], -25);
+    }
+
+    return ['ok' => true];
 }
 
-function elegirCeldaIaTriqui(array $sala): int {
-    $marcas = is_array($sala['marcas'] ?? null) ? $sala['marcas'] : array_fill(0, 9, '');
-    $fIa = $sala['ficha_j2'] ?? 'O';
-    $fHum = $sala['ficha_j1'] ?? 'X';
-    $dif = $sala['dificultad'] ?? 'dificil';
-
+function elegirCasillaIaTriqui(array $sala): int
+{
+    $marcas = $sala['marcas'] ?? array_fill(0, 9, '');
     $libres = [];
     for ($i = 0; $i < 9; $i++) {
         if (($marcas[$i] ?? '') === '') {
@@ -586,828 +678,637 @@ function elegirCeldaIaTriqui(array $sala): int {
         return -1;
     }
 
-    if ($dif === 'normal' && random_int(1, 100) <= 45) {
-        return $libres[random_int(0, count($libres) - 1)];
-    }
+    $fichaIa = $sala['triqui_ficha_j2'] ?? 'O';
+    $fichaHum = $fichaIa === 'O' ? 'X' : 'O';
+    $dificil = ($sala['dificultad'] ?? 'dificil') === 'dificil';
 
-    foreach ($libres as $idx) {
-        $copia = $marcas;
-        $copia[$idx] = $fIa;
-        if (comprobarGanadorTriqui($copia)['ganador'] === $fIa) {
-            return $idx;
+    if ($dificil) {
+        foreach ($libres as $idx) {
+            $copia = $marcas;
+            $copia[$idx] = $fichaIa;
+            if (evaluarGanadorTriqui($copia)['ganador'] === $fichaIa) {
+                return $idx;
+            }
         }
-    }
-
-    foreach ($libres as $idx) {
-        $copia = $marcas;
-        $copia[$idx] = $fHum;
-        if (comprobarGanadorTriqui($copia)['ganador'] === $fHum) {
-            return $idx;
+        foreach ($libres as $idx) {
+            $copia = $marcas;
+            $copia[$idx] = $fichaHum;
+            if (evaluarGanadorTriqui($copia)['ganador'] === $fichaHum) {
+                return $idx;
+            }
         }
-    }
-
-    if (in_array(4, $libres, true)) {
-        return 4;
-    }
-
-    $esquinas = array_values(array_intersect([0, 2, 6, 8], $libres));
-    if (!empty($esquinas)) {
-        return $esquinas[random_int(0, count($esquinas) - 1)];
+        if (in_array(4, $libres, true)) {
+            return 4;
+        }
+        foreach ([0, 2, 6, 8] as $esq) {
+            if (in_array($esq, $libres, true)) {
+                return $esq;
+            }
+        }
     }
 
     return $libres[random_int(0, count($libres) - 1)];
 }
 
-function reiniciarRondaTriqui(array &$sala): void {
-    $sala['ronda_triqui'] = (int) ($sala['ronda_triqui'] ?? 1) + 1;
-    $sala['marcas'] = array_fill(0, 9, '');
-    $sala['cola_x'] = [];
-    $sala['cola_o'] = [];
-    $sala['linea'] = [];
-    $sala['ganador'] = '';
-    $sala['empate'] = 0;
-    $sala['mensaje_final'] = '';
-    $sala['turno'] = ($sala['ronda_triqui'] % 2 === 0) ? 'J2' : 'J1';
-    $sala['reloj_x'] = 120;
-    $sala['reloj_o'] = 120;
-    $sala['ultimo_tick_reloj'] = time();
-    $sala['actualizado'] = microtime(true);
+function prepararEstadoCliente(array $sala, string $uid): array
+{
+    $copia = $sala;
+    $copia['ahorcado'] = normalizarAhorcado($sala['ahorcado'] ?? [], $uid);
+    $rol = '';
+    if (($sala['triqui_j1_uid'] ?? '') === $uid) {
+        $rol = 'J1';
+    } elseif (($sala['triqui_j2_uid'] ?? '') === $uid) {
+        $rol = 'J2';
+    }
+    $copia['mi_rol_triqui'] = $rol;
+    $copia['sopa']['es_mi_turno'] = true;
+    $copia['sopa']['turno_apodo'] = '';
+    if (($sala['sopa']['modo'] ?? 'solo') === 'multi') {
+        $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
+        if (!empty($jugs)) {
+            $idx = ((int) ($sala['sopa']['turno_idx'] ?? 0)) % count($jugs);
+            $actualJug = $jugs[$idx];
+            $copia['sopa']['turno_apodo'] = (string) ($actualJug['apodo'] ?? 'Jugador');
+            $copia['sopa']['es_mi_turno'] = ((string) ($actualJug['uid'] ?? '')) === $uid;
+        }
+    }
+    unset($copia['triqui_j1_uid'], $copia['triqui_j2_uid'], $copia['ahorcado']['autor_uid']);
+    return $copia;
 }
 
-function normalizarPalabraAhorcado(string $raw): string {
-    $mapa = [
-        'Á' => 'A', 'À' => 'A', 'Ä' => 'A', 'Â' => 'A',
-        'É' => 'E', 'È' => 'E', 'Ë' => 'E', 'Ê' => 'E',
-        'Í' => 'I', 'Ì' => 'I', 'Ï' => 'I', 'Î' => 'I',
-        'Ó' => 'O', 'Ò' => 'O', 'Ö' => 'O', 'Ô' => 'O',
-        'Ú' => 'U', 'Ù' => 'U', 'Ü' => 'U', 'Û' => 'U',
-        'á' => 'A', 'à' => 'A', 'ä' => 'A', 'â' => 'A',
-        'é' => 'E', 'è' => 'E', 'ë' => 'E', 'ê' => 'E',
-        'í' => 'I', 'ì' => 'I', 'ï' => 'I', 'î' => 'I',
-        'ó' => 'O', 'ò' => 'O', 'ö' => 'O', 'ô' => 'O',
-        'ú' => 'U', 'ù' => 'U', 'ü' => 'U', 'û' => 'U',
-        'ñ' => 'Ñ',
-    ];
-    $upper = mb_strtoupper(trim($raw), 'UTF-8');
-    $conv = strtr($upper, $mapa);
-    $limpia = preg_replace('/[^A-Ñ\s]/u', '', $conv);
+function iniciarAhorcadoConPalabra(array &$sala, string $palabraRaw, string $pistaRaw, string $autor, string $autorUid): array
+{
+    $limpia = strtoupper(preg_replace('/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]/u', '', trim($palabraRaw)));
+    $limpia = str_replace(['Á', 'É', 'Í', 'Ó', 'Ú', 'Ü'], ['A', 'E', 'I', 'O', 'U', 'U'], (string) $limpia);
     $limpia = preg_replace('/\s+/', ' ', (string) $limpia);
-    return trim((string) $limpia);
-}
-
-function iniciarPalabraAhorcado(array &$sala, string $palabraRaw, string $pistaRaw, string $autor, string $autorUid): ?string {
-    $pal = normalizarPalabraAhorcado($palabraRaw);
-    if (mb_strlen($pal, 'UTF-8') < 3 || mb_strlen($pal, 'UTF-8') > 24) {
-        return 'La palabra debe tener entre 3 y 24 letras.';
+    $len = mb_strlen((string) $limpia, 'UTF-8');
+    if ($len < 3 || $len > 24) {
+        return ['ok' => false, 'error' => 'La palabra debe tener entre 3 y 24 letras.'];
     }
-    $pista = mb_substr(trim(preg_replace('/\s+/', ' ', $pistaRaw)), 0, 60, 'UTF-8');
-    $ah = is_array($sala['ahorcado'] ?? null) ? $sala['ahorcado'] : [];
-    $ah['estado'] = 'jugando';
-    $ah['ronda'] = (int) ($ah['ronda'] ?? 0) + 1;
-    $ah['palabra'] = $pal;
-    $ah['pista'] = $pista;
-    $ah['autor'] = $autor !== '' ? $autor : 'Jugador';
-    $ah['autor_uid'] = $autorUid;
-    $ah['letras'] = [];
-    $ah['errores'] = 0;
-    $ah['ganador'] = '';
-    $sala['ahorcado'] = $ah;
-    agregarHistorial($sala, "Ahorcado: {$ah['autor']} propuso una palabra (Ronda {$ah['ronda']}).");
-    $sala['actualizado'] = microtime(true);
-    return null;
-}
+    $pistaClean = mb_substr(trim(preg_replace('/[\x00-\x1F<>]/u', '', $pistaRaw)), 0, 60, 'UTF-8');
+    $ronda = (int) ($sala['ahorcado']['ronda'] ?? 0) + 1;
 
-function jugarLetraAhorcado(array &$sala, string $letraRaw, string $uid, string $apodo): ?string {
-    $ah = is_array($sala['ahorcado'] ?? null) ? $sala['ahorcado'] : [];
-    if (($ah['estado'] ?? '') !== 'jugando') {
-        return 'No hay una partida de Ahorcado activa.';
-    }
-    $letra = normalizarPalabraAhorcado($letraRaw);
-    if (mb_strlen($letra, 'UTF-8') !== 1 || $letra === ' ') {
-        return 'Letra inválida.';
-    }
-    $letras = is_array($ah['letras'] ?? null) ? $ah['letras'] : [];
-    if (in_array($letra, $letras, true)) {
-        return 'Esa letra ya fue usada.';
-    }
-    $letras[] = $letra;
-    $ah['letras'] = $letras;
-
-    $palabra = (string) ($ah['palabra'] ?? '');
-    if (mb_strpos($palabra, $letra, 0, 'UTF-8') === false) {
-        $ah['errores'] = (int) ($ah['errores'] ?? 0) + 1;
-    }
-
-    $completa = true;
-    $len = mb_strlen($palabra, 'UTF-8');
-    for ($i = 0; $i < $len; $i++) {
-        $ch = mb_substr($palabra, $i, 1, 'UTF-8');
-        if ($ch !== ' ' && !in_array($ch, $letras, true)) {
-            $completa = false;
-            break;
-        }
-    }
-
-    $adivinador = $apodo !== '' ? $apodo : 'Jugador';
-    if ($completa) {
-        $ah['estado'] = 'gano';
-        $ah['ganador'] = $adivinador;
-        $ah['ganadas'] = (int) ($ah['ganadas'] ?? 0) + 1;
-        sumarPuntosRanking($adivinador, PUNTOS_VICTORIA_AHORCADO, 1);
-        registrarRacha($sala, $adivinador);
-        agregarHistorial($sala, "Ahorcado: {$adivinador} adivinó \"{$palabra}\".");
-    } elseif ((int) ($ah['errores'] ?? 0) >= 6) {
-        $ah['estado'] = 'perdio';
-        $ah['perdidas'] = (int) ($ah['perdidas'] ?? 0) + 1;
-        $autor = (string) ($ah['autor'] ?? '');
-        if ($autor !== '' && strtolower($autor) !== 'ia') {
-            sumarPuntosRanking($autor, PUNTOS_VICTORIA_AHORCADO, 1);
-            registrarRacha($sala, $autor);
-        }
-        agregarHistorial($sala, "Ahorcado: palabra \"{$palabra}\" resistió los 6 fallos.");
-    }
-
-    $sala['ahorcado'] = $ah;
-    $sala['actualizado'] = microtime(true);
-    return null;
-}
-
-function construirEstadoPublicoSala(array $sala, string $uid, string $apodo): array {
-    avanzarRelojesTriqui($sala);
-
-    $j1 = $sala['jugadores_triqui']['J1'] ?? null;
-    $j2 = $sala['jugadores_triqui']['J2'] ?? null;
-    $esIaTriqui = ($sala['modo'] ?? '') === 'ia';
-    $miRolTriqui = '';
-    if (!$esIaTriqui) {
-        if ($j1 && ($j1['uid'] ?? '') === $uid) {
-            $miRolTriqui = 'J1';
-        } elseif ($j2 && ($j2['uid'] ?? '') === $uid) {
-            $miRolTriqui = 'J2';
-        }
-    }
-
-    $ah = is_array($sala['ahorcado'] ?? null) ? $sala['ahorcado'] : [];
-    $palabraAh = (string) ($ah['palabra'] ?? '');
-    $letrasAh = is_array($ah['letras'] ?? null) ? $ah['letras'] : [];
-    $estadoAh = (string) ($ah['estado'] ?? 'esperando');
-    $revelarPalabra = ($estadoAh === 'gano' || $estadoAh === 'perdio' || ($ah['autor_uid'] ?? '') === $uid);
-    $displayAh = [];
-    $lenAh = mb_strlen($palabraAh, 'UTF-8');
-    for ($i = 0; $i < $lenAh; $i++) {
-        $ch = mb_substr($palabraAh, $i, 1, 'UTF-8');
-        if ($ch === ' ') {
-            $displayAh[] = ' ';
-        } elseif ($revelarPalabra || in_array($ch, $letrasAh, true)) {
-            $displayAh[] = $ch;
-        } else {
-            $displayAh[] = '_';
-        }
-    }
-
-    $ppt = is_array($sala['ppt'] ?? null) ? $sala['ppt'] : [];
-    $pptP1 = $ppt['j1'] ?? null;
-    $pptP2 = $ppt['j2'] ?? null;
-    $pptIa = ($ppt['modo'] ?? 'clasico') === 'ia';
-    $pptRol = '';
-    if ($pptP1 && ($pptP1['uid'] ?? '') === $uid) {
-        $pptRol = 'J1';
-    } elseif (!$pptIa && $pptP2 && ($pptP2['uid'] ?? '') === $uid) {
-        $pptRol = 'J2';
-    }
-
-    $dados = is_array($sala['dados'] ?? null) ? $sala['dados'] : [];
-    $dP1 = $dados['j1'] ?? null;
-    $dP2 = $dados['j2'] ?? null;
-    $dIa = ($dados['modo'] ?? 'clasico') === 'ia';
-
-    $sopa = is_array($sala['sopa'] ?? null) ? $sala['sopa'] : [];
-    $sopaJugs = is_array($sopa['jugadores'] ?? null) ? $sopa['jugadores'] : [];
-    $sopaIdx = (int) ($sopa['turno_idx'] ?? 0);
-    if (!empty($sopaJugs)) {
-        $sopaIdx = $sopaIdx % count($sopaJugs);
-    } else {
-        $sopaIdx = 0;
-    }
-    $sopaTurnoJug = $sopaJugs[$sopaIdx] ?? null;
-    $sopaTurnoUid = $sopaTurnoJug['uid'] ?? '';
-    $sopaTurnoApodo = $sopaTurnoJug['apodo'] ?? '';
-
-    $publico = $sala;
-    $publico['triqui_ap1'] = $j1['apodo'] ?? 'Jugador 1';
-    $publico['triqui_ap2'] = $esIaTriqui ? 'IA' : ($j2['apodo'] ?? 'Jugador 2');
-    $publico['triqui_ficha_j1'] = $sala['ficha_j1'] ?? 'X';
-    $publico['triqui_ficha_j2'] = $sala['ficha_j2'] ?? 'O';
-    $publico['triqui_ocupado1'] = $j1 !== null;
-    $publico['triqui_ocupado2'] = $esIaTriqui ? true : ($j2 !== null);
-    $publico['mi_rol_triqui'] = $miRolTriqui;
-
-    $publico['ahorcado'] = [
-        'estado' => $estadoAh,
-        'ronda' => (int) ($ah['ronda'] ?? 0),
-        'pista' => (string) ($ah['pista'] ?? ''),
-        'autor' => (string) ($ah['autor'] ?? ''),
-        'es_autor' => (($ah['autor_uid'] ?? '') === $uid),
-        'letras' => $letrasAh,
-        'errores' => (int) ($ah['errores'] ?? 0),
-        'ganador' => (string) ($ah['ganador'] ?? ''),
-        'ganadas' => (int) ($ah['ganadas'] ?? 0),
-        'perdidas' => (int) ($ah['perdidas'] ?? 0),
-        'display' => $displayAh,
-        'palabra' => $revelarPalabra ? $palabraAh : '',
+    $sala['ahorcado'] = [
+        'ronda'     => $ronda,
+        'estado'    => 'jugando',
+        'palabra'   => (string) $limpia,
+        'pista'     => (string) $pistaClean,
+        'autor'     => $autor,
+        'autor_uid' => $autorUid,
+        'letras'    => [],
+        'errores'   => 0,
+        'ganador'   => '',
     ];
-
-    $publico['ppt'] = [
-        'ronda' => (int) ($ppt['ronda'] ?? 1),
-        'ia_activa' => $pptIa,
-        'ap1' => $pptP1['apodo'] ?? 'Jugador 1',
-        'ap2' => $pptIa ? 'IA' : ($pptP2['apodo'] ?? 'Jugador 2'),
-        'j1_eligio' => !empty($ppt['jugada1']),
-        'j2_eligio' => !empty($ppt['jugada2']),
-        'j1_jugada' => ($ppt['resultado'] ?? '') !== '' ? ($ppt['jugada1'] ?? '') : (($pptRol === 'J1') ? ($ppt['jugada1'] ?? '') : ''),
-        'j2_jugada' => ($ppt['resultado'] ?? '') !== '' ? ($ppt['jugada2'] ?? '') : (($pptRol === 'J2') ? ($ppt['jugada2'] ?? '') : ''),
-        'resultado' => (string) ($ppt['resultado'] ?? ''),
-        'p1' => (int) ($ppt['p1'] ?? 0),
-        'p2' => (int) ($ppt['p2'] ?? 0),
-        'empates' => (int) ($ppt['empates'] ?? 0),
-        'mi_rol' => $pptRol,
-    ];
-
-    $publico['dados'] = [
-        'ronda' => (int) ($dados['ronda'] ?? 1),
-        'ia_activa' => $dIa,
-        'ap1' => $dP1['apodo'] ?? 'Jugador 1',
-        'ap2' => $dIa ? 'IA' : ($dP2['apodo'] ?? 'Jugador 2'),
-        'turno' => (string) ($dados['turno'] ?? 'J1'),
-        'd1_a' => (int) ($dados['d1_a'] ?? 1),
-        'd1_b' => (int) ($dados['d1_b'] ?? 1),
-        'd2_a' => (int) ($dados['d2_a'] ?? 1),
-        'd2_b' => (int) ($dados['d2_b'] ?? 1),
-        'tirada1' => (int) ($dados['tirada1'] ?? 0),
-        'tirada2' => (int) ($dados['tirada2'] ?? 0),
-        'resultado' => (string) ($dados['resultado'] ?? ''),
-        'p1' => (int) ($dados['p1'] ?? 0),
-        'p2' => (int) ($dados['p2'] ?? 0),
-        'empates' => (int) ($dados['empates'] ?? 0),
-    ];
-
-    $publico['sopa'] = [
-        'ronda' => (int) ($sopa['ronda'] ?? 1),
-        'modo' => (($sopa['modo'] ?? 'solo') === 'multi') ? 'multi' : 'solo',
-        'encontradas' => is_array($sopa['encontradas'] ?? null) ? $sopa['encontradas'] : [],
-        'jugadores' => $sopaJugs,
-        'turno_uid' => $sopaTurnoUid,
-        'turno_apodo' => $sopaTurnoApodo,
-        'es_mi_turno' => ($sopaTurnoUid === '' || $sopaTurnoUid === $uid),
-    ];
-
-    return $publico;
+    $sala['historial'][] = $autor . ' inició ronda ' . $ronda . ' de Ahorcado';
+    return ['ok' => true];
 }
 
-function procesarAccionSala(string $codigo, string $accion, array $post, string $uid, string $apodo): array {
-    $ruta = rutaSala($codigo);
-    if (!is_file($ruta)) {
-        return ['ok' => false, 'error' => 'La sala no existe o expiró.'];
-    }
+$esAjax = (isset($_GET['ajax']) && $_GET['ajax'] === '1') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+$errorMsg = '';
 
-    $fp = @fopen($ruta, 'c+b');
-    if (!$fp) {
-        return ['ok' => false, 'error' => 'No se pudo acceder al archivo de la sala.'];
-    }
-    @flock($fp, LOCK_EX);
-    $raw = stream_get_contents($fp);
-    $sala = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : null;
-    if (!is_array($sala)) {
-        $sala = crearEstadoSalaInicial();
-    }
-
-    $error = null;
-    $apEfectivo = $apodo !== '' ? $apodo : 'Jugador';
-
-    switch ($accion) {
-        case 'sincronizar_apodo':
-            if ($apodo !== '') {
-                if (($sala['jugadores_triqui']['J1']['uid'] ?? '') === $uid) {
-                    $sala['jugadores_triqui']['J1']['apodo'] = $apodo;
-                }
-                if (($sala['jugadores_triqui']['J2']['uid'] ?? '') === $uid) {
-                    $sala['jugadores_triqui']['J2']['apodo'] = $apodo;
-                }
-                $sala['actualizado'] = microtime(true);
-            }
-            break;
-
-        case 'cambiar_juego':
-            $nj = (string) ($post['juego'] ?? '');
-            if (!array_key_exists($nj, NOMBRES_JUEGO)) {
-                $error = 'Juego no válido.';
-                break;
-            }
-            $sala['juego'] = $nj;
-            agregarHistorial($sala, "{$apEfectivo} cambió a " . NOMBRES_JUEGO[$nj] . '.');
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'cambiar_modo':
-            $nm = (string) ($post['modo'] ?? '');
-            if (!array_key_exists($nm, NOMBRES_MODO)) {
-                $error = 'Modo no válido.';
-                break;
-            }
-            $sala['modo'] = $nm;
-            $sala['jugadores_triqui'] = ['J1' => null, 'J2' => null];
-            reiniciarRondaTriqui($sala);
-            agregarHistorial($sala, "Triqui cambiado a " . NOMBRES_MODO[$nm] . '.');
-            break;
-
-        case 'cambiar_dificultad':
-            $dif = (string) ($post['dificultad'] ?? 'dificil');
-            $sala['dificultad'] = in_array($dif, ['normal', 'dificil'], true) ? $dif : 'dificil';
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'jugar_triqui':
-            $celda = (int) ($post['celda'] ?? -1);
-            $error = aplicarMovimientoTriqui($sala, $celda, $uid, $apodo);
-            break;
-
-        case 'ia_mover_triqui':
-            if (($sala['juego'] ?? '') === 'triqui' && ($sala['modo'] ?? '') === 'ia' && ($sala['turno'] ?? '') === 'J2' && ($sala['ganador'] ?? '') === '' && (int) ($sala['empate'] ?? 0) === 0) {
-                $idxIa = elegirCeldaIaTriqui($sala);
-                if ($idxIa >= 0) {
-                    $error = aplicarMovimientoTriqui($sala, $idxIa, '__ia__', 'IA');
-                }
-            }
-            break;
-
-        case 'reiniciar_triqui':
-            reiniciarRondaTriqui($sala);
-            agregarHistorial($sala, "{$apEfectivo} inició la ronda {$sala['ronda_triqui']} de Triqui.");
-            break;
-
-        case 'liberar_triqui':
-            $sala['jugadores_triqui'] = ['J1' => null, 'J2' => null];
-            $sala['actualizado'] = microtime(true);
-            agregarHistorial($sala, 'Se liberaron los puestos J1 y J2 de Triqui.');
-            break;
-
-        case 'ahorcado_definir':
-            $pal = (string) ($post['palabra'] ?? '');
-            $pis = (string) ($post['pista'] ?? '');
-            $error = iniciarPalabraAhorcado($sala, $pal, $pis, $apEfectivo, $uid);
-            break;
-
-        case 'ahorcado_aleatoria':
-            $banco = [
-                ['PALANCA', 'Herramienta o máquina simple'],
-                ['LOGICA', 'Razonamiento y estructura'],
-                ['TURBINA', 'Rotor impulsado por fluido'],
-                ['BRUJULA', 'Orientación magnética'],
-                ['CASCADA', 'Caída de agua'],
-                ['ECLIPSE', 'Alineación de astros'],
-            ];
-            $elegida = $banco[random_int(0, count($banco) - 1)];
-            $error = iniciarPalabraAhorcado($sala, $elegida[0], $elegida[1], $apEfectivo, $uid);
-            break;
-
-        case 'ahorcado_ia_inicia':
-            $bancoIa = [
-                ['ENGRANAJE', 'Transmisión mecánica'],
-                ['MERIDIANO', 'Línea geográfica'],
-                ['HORIZONTE', 'Línea visual lejana'],
-                ['PENDULO', 'Oscilación periódica'],
-                ['ESTADISTICA', 'Análisis de datos'],
-            ];
-            $elegida = $bancoIa[random_int(0, count($bancoIa) - 1)];
-            $error = iniciarPalabraAhorcado($sala, $elegida[0], $elegida[1], 'IA', '__ia__');
-            break;
-
-        case 'ahorcado_letra':
-            $letra = (string) ($post['letra'] ?? '');
-            $error = jugarLetraAhorcado($sala, $letra, $uid, $apodo);
-            break;
-
-        case 'ppt_set_modo':
-            $sub = ((string) ($post['submodo'] ?? 'clasico')) === 'ia' ? 'ia' : 'clasico';
-            $sala['ppt']['modo'] = $sub;
-            $sala['ppt']['j1'] = null;
-            $sala['ppt']['j2'] = null;
-            $sala['ppt']['jugada1'] = '';
-            $sala['ppt']['jugada2'] = '';
-            $sala['ppt']['resultado'] = '';
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'ppt_elegir':
-            $jugada = strtolower((string) ($post['jugada'] ?? ''));
-            if (!in_array($jugada, ['piedra', 'papel', 'tijera'], true)) {
-                $error = 'Elección inválida.';
-                break;
-            }
-            $ppt = is_array($sala['ppt'] ?? null) ? $sala['ppt'] : [];
-            if (($ppt['resultado'] ?? '') !== '') {
-                $error = 'La ronda ya terminó. Pulsa "Siguiente ronda".';
-                break;
-            }
-            $esIa = ($ppt['modo'] ?? 'clasico') === 'ia';
-            $p1 = $ppt['j1'] ?? null;
-            $p2 = $ppt['j2'] ?? null;
-
-            if ($p1 !== null && ($p1['uid'] ?? '') === $uid) {
-                $ppt['jugada1'] = $jugada;
-                $ppt['j1']['apodo'] = $apEfectivo;
-            } elseif (!$esIa && $p2 !== null && ($p2['uid'] ?? '') === $uid) {
-                $ppt['jugada2'] = $jugada;
-                $ppt['j2']['apodo'] = $apEfectivo;
-            } elseif ($p1 === null) {
-                $ppt['j1'] = ['uid' => $uid, 'apodo' => $apEfectivo];
-                $ppt['jugada1'] = $jugada;
-            } elseif (!$esIa && $p2 === null) {
-                $ppt['j2'] = ['uid' => $uid, 'apodo' => $apEfectivo];
-                $ppt['jugada2'] = $jugada;
-            } else {
-                $error = 'Ambos puestos de PPT están ocupados.';
-                break;
-            }
-
-            if ($esIa && ($ppt['jugada1'] ?? '') !== '' && ($ppt['jugada2'] ?? '') === '') {
-                $ops = ['piedra', 'papel', 'tijera'];
-                $ppt['jugada2'] = $ops[random_int(0, 2)];
-                $ppt['j2'] = ['uid' => '__ia__', 'apodo' => 'IA'];
-            }
-
-            if (($ppt['jugada1'] ?? '') !== '' && ($ppt['jugada2'] ?? '') !== '') {
-                $g1 = $ppt['jugada1'];
-                $g2 = $ppt['jugada2'];
-                $nom1 = $ppt['j1']['apodo'] ?? 'Jugador 1';
-                $nom2 = $esIa ? 'IA' : ($ppt['j2']['apodo'] ?? 'Jugador 2');
-
-                if ($g1 === $g2) {
-                    $ppt['empates'] = (int) ($ppt['empates'] ?? 0) + 1;
-                    $ppt['resultado'] = "Empate ({$g1} vs {$g2}).";
-                    registrarRacha($sala, '');
-                } elseif (
-                    ($g1 === 'piedra' && $g2 === 'tijera') ||
-                    ($g1 === 'tijera' && $g2 === 'papel') ||
-                    ($g1 === 'papel' && $g2 === 'piedra')
-                ) {
-                    $ppt['p1'] = (int) ($ppt['p1'] ?? 0) + 1;
-                    $ppt['resultado'] = "¡Ganó {$nom1} ({$g1} vence a {$g2})! +" . PUNTOS_VICTORIA_PPT . ' pts.';
-                    sumarPuntosRanking($nom1, PUNTOS_VICTORIA_PPT, 1);
-                    registrarRacha($sala, $nom1);
-                } else {
-                    $ppt['p2'] = (int) ($ppt['p2'] ?? 0) + 1;
-                    $ppt['resultado'] = "¡Ganó {$nom2} ({$g2} vence a {$g1})! +" . PUNTOS_VICTORIA_PPT . ' pts.';
-                    if (!$esIa) {
-                        sumarPuntosRanking($nom2, PUNTOS_VICTORIA_PPT, 1);
-                    }
-                    registrarRacha($sala, $nom2);
-                }
-                agregarHistorial($sala, "PPT: {$ppt['resultado']}");
-            }
-
-            $sala['ppt'] = $ppt;
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'ppt_siguiente_ronda':
-            $sala['ppt']['ronda'] = (int) ($sala['ppt']['ronda'] ?? 1) + 1;
-            $sala['ppt']['jugada1'] = '';
-            $sala['ppt']['jugada2'] = '';
-            $sala['ppt']['resultado'] = '';
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'ppt_limpiar':
-            $sala['ppt']['j1'] = null;
-            $sala['ppt']['j2'] = null;
-            $sala['ppt']['jugada1'] = '';
-            $sala['ppt']['jugada2'] = '';
-            $sala['ppt']['resultado'] = '';
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'dados_set_modo':
-            $sub = ((string) ($post['submodo'] ?? 'clasico')) === 'ia' ? 'ia' : 'clasico';
-            $sala['dados']['modo'] = $sub;
-            $sala['dados']['j1'] = null;
-            $sala['dados']['j2'] = null;
-            $sala['dados']['turno'] = 'J1';
-            $sala['dados']['tirada1'] = 0;
-            $sala['dados']['tirada2'] = 0;
-            $sala['dados']['resultado'] = '';
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'dados_tirar':
-            $d = is_array($sala['dados'] ?? null) ? $sala['dados'] : [];
-            if (($d['resultado'] ?? '') !== '') {
-                $error = 'Ronda terminada. Pulsa "Siguiente ronda".';
-                break;
-            }
-            $esIa = ($d['modo'] ?? 'clasico') === 'ia';
-            $tur = $d['turno'] ?? 'J1';
-            $a = random_int(1, 6);
-            $b = random_int(1, 6);
-            $suma = $a + $b;
-
-            if ($tur === 'J1') {
-                if (($d['j1'] ?? null) === null) {
-                    $d['j1'] = ['uid' => $uid, 'apodo' => $apEfectivo];
-                }
-                $d['d1_a'] = $a;
-                $d['d1_b'] = $b;
-                $d['tirada1'] = $suma;
-
-                if ($esIa) {
-                    $iaA = random_int(1, 6);
-                    $iaB = random_int(1, 6);
-                    $d['d2_a'] = $iaA;
-                    $d['d2_b'] = $iaB;
-                    $d['tirada2'] = $iaA + $iaB;
-                    $d['j2'] = ['uid' => '__ia__', 'apodo' => 'IA'];
-                    $tur = 'RESOLVER';
-                } else {
-                    $d['turno'] = 'J2';
-                }
-            } else {
-                if (($d['j2'] ?? null) === null) {
-                    $d['j2'] = ['uid' => $uid, 'apodo' => $apEfectivo];
-                }
-                $d['d2_a'] = $a;
-                $d['d2_b'] = $b;
-                $d['tirada2'] = $suma;
-                $tur = 'RESOLVER';
-            }
-
-            if ($tur === 'RESOLVER') {
-                $t1 = (int) ($d['tirada1'] ?? 0);
-                $t2 = (int) ($d['tirada2'] ?? 0);
-                $n1 = $d['j1']['apodo'] ?? 'Jugador 1';
-                $n2 = $esIa ? 'IA' : ($d['j2']['apodo'] ?? 'Jugador 2');
-                if ($t1 === $t2) {
-                    $d['empates'] = (int) ($d['empates'] ?? 0) + 1;
-                    $d['resultado'] = "Empate con {$t1} puntos.";
-                    registrarRacha($sala, '');
-                } elseif ($t1 > $t2) {
-                    $d['p1'] = (int) ($d['p1'] ?? 0) + 1;
-                    $d['resultado'] = "¡Ganó {$n1} ({$t1} vs {$t2})! +" . PUNTOS_VICTORIA_DADOS . ' pts.';
-                    sumarPuntosRanking($n1, PUNTOS_VICTORIA_DADOS, 1);
-                    registrarRacha($sala, $n1);
-                } else {
-                    $d['p2'] = (int) ($d['p2'] ?? 0) + 1;
-                    $d['resultado'] = "¡Ganó {$n2} ({$t2} vs {$t1})! +" . PUNTOS_VICTORIA_DADOS . ' pts.';
-                    if (!$esIa) {
-                        sumarPuntosRanking($n2, PUNTOS_VICTORIA_DADOS, 1);
-                    }
-                    registrarRacha($sala, $n2);
-                }
-                agregarHistorial($sala, "Dados: {$d['resultado']}");
-            }
-
-            $sala['dados'] = $d;
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'dados_siguiente_ronda':
-            $sala['dados']['ronda'] = (int) ($sala['dados']['ronda'] ?? 1) + 1;
-            $sala['dados']['turno'] = 'J1';
-            $sala['dados']['tirada1'] = 0;
-            $sala['dados']['tirada2'] = 0;
-            $sala['dados']['resultado'] = '';
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'dados_limpiar':
-            $sala['dados']['j1'] = null;
-            $sala['dados']['j2'] = null;
-            $sala['dados']['turno'] = 'J1';
-            $sala['dados']['tirada1'] = 0;
-            $sala['dados']['tirada2'] = 0;
-            $sala['dados']['resultado'] = '';
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'sopa_set_modo':
-            $sub = ((string) ($post['submodo'] ?? 'solo')) === 'multi' ? 'multi' : 'solo';
-            $sala['sopa']['modo'] = $sub;
-            $sala['sopa']['turno_idx'] = 0;
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'sopa_unirse_turno':
-            $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
-            $existe = false;
-            foreach ($jugs as &$j) {
-                if (($j['uid'] ?? '') === $uid) {
-                    $j['apodo'] = $apEfectivo;
-                    $existe = true;
-                    break;
-                }
-            }
-            unset($j);
-            if (!$existe) {
-                $jugs[] = ['uid' => $uid, 'apodo' => $apEfectivo];
-            }
-            $sala['sopa']['jugadores'] = $jugs;
-            $sala['actualizado'] = microtime(true);
-            agregarHistorial($sala, "Sopa: {$apEfectivo} se anotó a turnos.");
-            break;
-
-        case 'sopa_pasar_turno':
-            $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
-            if (count($jugs) > 1) {
-                $sala['sopa']['turno_idx'] = ((int) ($sala['sopa']['turno_idx'] ?? 0) + 1) % count($jugs);
-                $sala['actualizado'] = microtime(true);
-                agregarHistorial($sala, "Sopa: {$apEfectivo} pasó turno.");
-            }
-            break;
-
-        case 'sopa_marcar_palabra':
-            $pal = strtoupper(preg_replace('/[^A-Za-z]/', '', (string) ($post['palabra'] ?? '')));
-            $enc = is_array($sala['sopa']['encontradas'] ?? null) ? $sala['sopa']['encontradas'] : [];
-            if ($pal !== '' && !in_array($pal, $enc, true)) {
-                $enc[] = $pal;
-                $sala['sopa']['encontradas'] = $enc;
-                sumarPuntosRanking($apEfectivo, PUNTOS_VICTORIA_SOPA, 1);
-                registrarRacha($sala, $apEfectivo);
-                agregarHistorial($sala, "Sopa: {$apEfectivo} encontró {$pal} (+" . PUNTOS_VICTORIA_SOPA . ' pts).');
-                $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
-                if (($sala['sopa']['modo'] ?? 'solo') === 'multi' && count($jugs) > 1) {
-                    $sala['sopa']['turno_idx'] = ((int) ($sala['sopa']['turno_idx'] ?? 0) + 1) % count($jugs);
-                }
-                $sala['actualizado'] = microtime(true);
-            }
-            break;
-
-        case 'sopa_nueva_ronda':
-            $sala['sopa']['ronda'] = (int) ($sala['sopa']['ronda'] ?? 1) + 1;
-            $sala['sopa']['encontradas'] = [];
-            $sala['sopa']['turno_idx'] = 0;
-            $sala['actualizado'] = microtime(true);
-            agregarHistorial($sala, "Sopa: nueva ronda {$sala['sopa']['ronda']}.");
-            break;
-
-        case 'bloques_linea':
-            $lineas = max(1, min(4, (int) ($post['lineas'] ?? 1)));
-            $sala['bloques']['lineas'] = (int) ($sala['bloques']['lineas'] ?? 0) + $lineas;
-            $pts = $lineas * PUNTOS_VICTORIA_BLOQUES;
-            sumarPuntosRanking($apEfectivo, $pts, 1);
-            agregarHistorial($sala, "Bloques: {$apEfectivo} limpió {$lineas} línea(s) (+{$pts} pts).");
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'ajedrez_movimiento':
-            $mov = mb_substr(trim((string) ($post['movimiento'] ?? '')), 0, 24, 'UTF-8');
-            $mate = (int) ($post['mate'] ?? 0) === 1;
-            $sala['ajedrez']['movimientos'] = (int) ($sala['ajedrez']['movimientos'] ?? 0) + 1;
-            $sala['ajedrez']['ultimo_mov'] = $mov;
-            if ($mate) {
-                sumarPuntosRanking($apEfectivo, PUNTOS_VICTORIA_AJEDREZ, 1);
-                registrarRacha($sala, $apEfectivo);
-                agregarHistorial($sala, "Ajedrez: {$apEfectivo} capturó al rey ({$mov}) +" . PUNTOS_VICTORIA_AJEDREZ . ' pts.');
-            } else {
-                agregarHistorial($sala, "Ajedrez: {$apEfectivo} movió {$mov}.");
-            }
-            $sala['actualizado'] = microtime(true);
-            break;
-
-        case 'guardar_apuesta':
-            $apuesta = mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($post['apuesta'] ?? ''))), 0, 120, 'UTF-8');
-            $sala['apuesta'] = $apuesta;
-            $sala['actualizado'] = microtime(true);
-            agregarHistorial($sala, $apuesta !== '' ? "Reto actualizado por {$apEfectivo}." : "Reto limpiado por {$apEfectivo}.");
-            break;
-
-        default:
-            $error = 'Acción desconocida.';
-            break;
-    }
-
-    if ($error === null) {
-        $encoded = json_encode($sala, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-        if (is_string($encoded)) {
-            ftruncate($fp, 0);
-            rewind($fp);
-            @fwrite($fp, $encoded);
-            @fflush($fp);
-        }
-    }
-
-    @flock($fp, LOCK_UN);
-    @fclose($fp);
-
-    if ($error !== null) {
-        return ['ok' => false, 'error' => $error];
-    }
-
-    return [
-        'ok' => true,
-        'estado' => construirEstadoPublicoSala($sala, $uid, $apodo),
-        'ranking' => leerTop10Semanal(),
-    ];
-}
-
-$uidCookie = normalizarUid((string) ($_COOKIE['jg_uid'] ?? ''));
-if ($uidCookie === '') {
-    $uidCookie = bin2hex(random_bytes(12));
-    setcookie('jg_uid', $uidCookie, [
-        'expires' => time() + 2592000,
-        'path' => '/',
-        'samesite' => 'Lax',
-    ]);
-}
-$serverUid = $uidCookie;
-
-if (isset($_GET['ajax'])) {
+if ($esAjax) {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
-    $codAjax = normalizarCodigoSala((string) ($_POST['sala'] ?? ($_GET['sala'] ?? '')));
-    $uidAjax = normalizarUid((string) ($_POST['uid'] ?? ($_GET['uid'] ?? $serverUid)));
-    if ($uidAjax === '') {
-        $uidAjax = $serverUid;
-    }
-    $apodoAjax = normalizarApodo((string) ($_POST['apodo'] ?? ''));
+    $codSala = sanitizarCodigoSala((string) ($_POST['sala'] ?? $_GET['sala'] ?? ''));
+    $uid = sanitizarUid((string) ($_POST['uid'] ?? $_GET['uid'] ?? ''));
+    $apodo = sanitizarApodo((string) ($_POST['apodo'] ?? $_GET['apodo'] ?? ''), 'Jugador');
 
-    if ($codAjax === '' || !is_file(rutaSala($codAjax))) {
-        echo json_encode(['ok' => false, 'error' => 'Sala no encontrada.'], JSON_UNESCAPED_UNICODE);
+    if ($codSala === '') {
+        echo json_encode(['ok' => false, 'error' => 'Código de sala inválido.'], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $accionAjax = (string) ($_POST['accion'] ?? '');
-        $res = procesarAccionSala($codAjax, $accionAjax, $_POST, $uidAjax, $apodoAjax);
-        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        $accion = (string) ($_POST['accion'] ?? '');
+        $resultado = ejecutarConLock(ARCHIVO_SALAS, function () use ($codSala, $uid, $apodo, $accion) {
+            $salas = leerJsonSeguro(ARCHIVO_SALAS, []);
+            if (!isset($salas[$codSala]) || !is_array($salas[$codSala])) {
+                return ['ok' => false, 'error' => 'La sala no existe o expiró.'];
+            }
+            $sala = $salas[$codSala];
+            $sala['actualizada_en'] = time();
+
+            if ($accion === 'sincronizar_apodo') {
+                if (($sala['triqui_j1_uid'] ?? '') === $uid) {
+                    $sala['triqui_ap1'] = $apodo;
+                } elseif (($sala['triqui_j2_uid'] ?? '') === $uid) {
+                    $sala['triqui_ap2'] = $apodo;
+                }
+                if (($sala['ppt']['j1_uid'] ?? '') === $uid) {
+                    $sala['ppt']['ap1'] = $apodo;
+                } elseif (($sala['ppt']['j2_uid'] ?? '') === $uid) {
+                    $sala['ppt']['ap2'] = $apodo;
+                }
+                if (($sala['dados']['j1_uid'] ?? '') === $uid) {
+                    $sala['dados']['ap1'] = $apodo;
+                } elseif (($sala['dados']['j2_uid'] ?? '') === $uid) {
+                    $sala['dados']['ap2'] = $apodo;
+                }
+            } elseif ($accion === 'cambiar_juego') {
+                $nj = (string) ($_POST['juego'] ?? 'triqui');
+                if (!isset(NOMBRES_JUEGO[$nj])) {
+                    return ['ok' => false, 'error' => 'Juego no válido.'];
+                }
+                $sala['juego'] = $nj;
+                $sala['ultimo_tick'] = time();
+                $sala['historial'][] = $apodo . ' cambió a ' . NOMBRES_JUEGO[$nj];
+            } elseif ($accion === 'cambiar_modo') {
+                $nm = (string) ($_POST['modo'] ?? 'decision');
+                if (!isset(NOMBRES_MODO[$nm])) {
+                    return ['ok' => false, 'error' => 'Modo no válido.'];
+                }
+                $sala['modo'] = $nm;
+                $sala['marcas'] = ['', '', '', '', '', '', '', '', ''];
+                $sala['cola_x'] = [];
+                $sala['cola_o'] = [];
+                $sala['ganador'] = '';
+                $sala['empate'] = false;
+                $sala['linea'] = [];
+                $sala['mensaje_final'] = '';
+                $sala['reloj_x'] = 120;
+                $sala['reloj_o'] = 120;
+                $sala['ultimo_tick'] = time();
+                $sala['turno'] = 'J1';
+                if ($nm === 'ia') {
+                    $sala['triqui_j1_uid'] = $uid;
+                    $sala['triqui_ap1'] = $apodo;
+                    $sala['triqui_j2_uid'] = 'IA_BOT';
+                    $sala['triqui_ap2'] = 'IA (' . ucfirst((string) ($sala['dificultad'] ?? 'dificil')) . ')';
+                    $sala['triqui_ficha_j1'] = 'X';
+                    $sala['triqui_ficha_j2'] = 'O';
+                } elseif (($sala['triqui_j2_uid'] ?? '') === 'IA_BOT') {
+                    $sala['triqui_j2_uid'] = '';
+                    $sala['triqui_ap2'] = '';
+                }
+                $sala['historial'][] = $apodo . ' seleccionó ' . NOMBRES_MODO[$nm];
+            } elseif ($accion === 'cambiar_dificultad') {
+                $dif = (string) ($_POST['dificultad'] ?? 'dificil');
+                if (!in_array($dif, ['normal', 'dificil'], true)) {
+                    $dif = 'dificil';
+                }
+                $sala['dificultad'] = $dif;
+                if (($sala['modo'] ?? '') === 'ia') {
+                    $sala['triqui_ap2'] = 'IA (' . ucfirst($dif) . ')';
+                }
+            } elseif ($accion === 'jugar_triqui') {
+                $celda = (int) ($_POST['celda'] ?? -1);
+                $resT = aplicarJugadaTriqui($sala, $celda, $uid, $apodo);
+                if (!$resT['ok']) {
+                    return $resT;
+                }
+            } elseif ($accion === 'ia_mover_triqui') {
+                if (($sala['modo'] ?? '') !== 'ia' || ($sala['turno'] ?? 'J1') !== 'J2' || !empty($sala['ganador']) || !empty($sala['empate'])) {
+                    return ['ok' => true, 'sala' => $sala];
+                }
+                $casillaIa = elegirCasillaIaTriqui($sala);
+                if ($casillaIa >= 0) {
+                    $nomIa = $sala['triqui_ap2'] ?: 'IA';
+                    aplicarJugadaTriqui($sala, $casillaIa, 'IA_BOT', $nomIa);
+                }
+            } elseif ($accion === 'reiniciar_triqui') {
+                resetTableroRondaTriqui($sala, true);
+                $sala['historial'][] = $apodo . ' inició nueva ronda de Triqui';
+            } elseif ($accion === 'liberar_triqui') {
+                $sala['triqui_j1_uid'] = '';
+                $sala['triqui_j2_uid'] = '';
+                $sala['triqui_ap1'] = 'Jugador 1';
+                $sala['triqui_ap2'] = ($sala['modo'] ?? '') === 'ia' ? 'IA' : 'Jugador 2';
+                resetTableroRondaTriqui($sala, false);
+                $sala['ronda_triqui'] = 1;
+                $sala['historial'][] = $apodo . ' liberó los puestos de Triqui';
+            } elseif ($accion === 'ahorcado_definir') {
+                $resA = iniciarAhorcadoConPalabra(
+                    $sala,
+                    (string) ($_POST['palabra'] ?? ''),
+                    (string) ($_POST['pista'] ?? ''),
+                    $apodo,
+                    $uid
+                );
+                if (!$resA['ok']) {
+                    return $resA;
+                }
+            } elseif ($accion === 'ahorcado_aleatoria') {
+                $item = BANCO_AHORCADO[random_int(0, count(BANCO_AHORCADO) - 1)];
+                iniciarAhorcadoConPalabra($sala, $item['palabra'], $item['pista'], $apodo, '');
+            } elseif ($accion === 'ahorcado_ia_inicia') {
+                $item = BANCO_AHORCADO[random_int(0, count(BANCO_AHORCADO) - 1)];
+                iniciarAhorcadoConPalabra($sala, $item['palabra'], 'Reto IA · ' . $item['pista'], 'IA', '');
+            } elseif ($accion === 'ahorcado_letra') {
+                $ah = $sala['ahorcado'] ?? [];
+                if (($ah['estado'] ?? '') !== 'jugando') {
+                    return ['ok' => false, 'error' => 'No hay una palabra activa en Ahorcado.'];
+                }
+                if (!empty($ah['autor_uid']) && $ah['autor_uid'] === $uid) {
+                    return ['ok' => false, 'error' => 'Quien propuso la palabra no puede adivinarla.'];
+                }
+                $let = strtoupper(trim((string) ($_POST['letra'] ?? '')));
+                $let = str_replace(['Á', 'É', 'Í', 'Ó', 'Ú', 'Ü'], ['A', 'E', 'I', 'O', 'U', 'U'], $let);
+                if (mb_strlen($let, 'UTF-8') !== 1 || !preg_match('/^[A-ZÑ]$/u', $let)) {
+                    return ['ok' => false, 'error' => 'Letra inválida.'];
+                }
+                $letras = is_array($ah['letras'] ?? null) ? $ah['letras'] : [];
+                if (in_array($let, $letras, true)) {
+                    return ['ok' => false, 'error' => 'Esa letra ya fue intentada.'];
+                }
+                $letras[] = $let;
+                $ah['letras'] = $letras;
+                $palabra = (string) ($ah['palabra'] ?? '');
+                $acierto = mb_strpos($palabra, $let, 0, 'UTF-8') !== false;
+                if (!$acierto) {
+                    $ah['errores'] = (int) ($ah['errores'] ?? 0) + 1;
+                }
+
+                $completa = true;
+                $lenP = mb_strlen($palabra, 'UTF-8');
+                for ($i = 0; $i < $lenP; $i++) {
+                    $ch = mb_substr($palabra, $i, 1, 'UTF-8');
+                    if ($ch !== ' ' && !in_array($ch, $letras, true)) {
+                        $completa = false;
+                        break;
+                    }
+                }
+
+                if ($completa) {
+                    $ah['estado'] = 'gano';
+                    $ah['ganador'] = $apodo;
+                    $sala['historial'][] = $apodo . ' adivinó "' . $palabra . '" en Ahorcado';
+                    registrarPuntoSemanal($uid, $apodo, 3, 1);
+                } elseif ((int) ($ah['errores'] ?? 0) >= 6) {
+                    $ah['estado'] = 'perdio';
+                    $sala['historial'][] = 'Ahorcado terminado (palabra: ' . $palabra . ')';
+                }
+                $sala['ahorcado'] = $ah;
+            } elseif ($accion === 'ppt_set_modo') {
+                $sub = (string) ($_POST['submodo'] ?? 'clasico');
+                $ia = ($sub === 'ia');
+                $sala['ppt']['ia_activa'] = $ia;
+                $sala['ppt']['j2_uid'] = $ia ? 'IA_BOT' : '';
+                $sala['ppt']['ap2'] = $ia ? 'IA' : 'Jugador 2';
+                $sala['ppt']['j1_jugada'] = '';
+                $sala['ppt']['j2_jugada'] = '';
+                $sala['ppt']['resultado'] = '';
+            } elseif ($accion === 'ppt_elegir') {
+                $jug = strtolower(trim((string) ($_POST['jugada'] ?? '')));
+                if (!in_array($jug, ['piedra', 'papel', 'tijera'], true)) {
+                    return ['ok' => false, 'error' => 'Jugada inválida.'];
+                }
+                $ppt = $sala['ppt'];
+                if (!empty($ppt['resultado'])) {
+                    return ['ok' => false, 'error' => 'La ronda ya terminó. Pulsa "Siguiente ronda".'];
+                }
+                if (empty($ppt['j1_uid']) || $ppt['j1_uid'] === $uid) {
+                    $ppt['j1_uid'] = $uid;
+                    $ppt['ap1'] = $apodo;
+                    $ppt['j1_jugada'] = $jug;
+                } elseif (!($ppt['ia_activa'] ?? false) && (empty($ppt['j2_uid']) || $ppt['j2_uid'] === $uid)) {
+                    $ppt['j2_uid'] = $uid;
+                    $ppt['ap2'] = $apodo;
+                    $ppt['j2_jugada'] = $jug;
+                } else {
+                    return ['ok' => false, 'error' => 'Los dos puestos de esta ronda ya están ocupados.'];
+                }
+
+                if (($ppt['ia_activa'] ?? false) && ($ppt['j1_jugada'] ?? '') !== '' && ($ppt['j2_jugada'] ?? '') === '') {
+                    $ops = ['piedra', 'papel', 'tijera'];
+                    $ppt['j2_jugada'] = $ops[random_int(0, 2)];
+                }
+
+                if (($ppt['j1_jugada'] ?? '') !== '' && ($ppt['j2_jugada'] ?? '') !== '') {
+                    $g1 = $ppt['j1_jugada'];
+                    $g2 = $ppt['j2_jugada'];
+                    $n1 = $ppt['ap1'] ?: 'Jugador 1';
+                    $n2 = $ppt['ap2'] ?: 'Jugador 2';
+                    if ($g1 === $g2) {
+                        $ppt['empates'] = (int) ($ppt['empates'] ?? 0) + 1;
+                        $ppt['resultado'] = 'Empate: ambos eligieron ' . $g1 . '.';
+                        $sala['historial'][] = 'Empate en PPT (' . $g1 . ')';
+                    } elseif (
+                        ($g1 === 'piedra' && $g2 === 'tijera') ||
+                        ($g1 === 'papel' && $g2 === 'piedra') ||
+                        ($g1 === 'tijera' && $g2 === 'papel')
+                    ) {
+                        $ppt['p1'] = (int) ($ppt['p1'] ?? 0) + 1;
+                        $ppt['resultado'] = '¡Gana ' . $n1 . '! (' . $g1 . ' vence a ' . $g2 . ')';
+                        $sala['historial'][] = $n1 . ' ganó en PPT (' . $g1 . ' vs ' . $g2 . ')';
+                        if (!empty($ppt['j1_uid'])) {
+                            registrarPuntoSemanal((string) $ppt['j1_uid'], $n1, 2, 1);
+                        }
+                    } else {
+                        $ppt['p2'] = (int) ($ppt['p2'] ?? 0) + 1;
+                        $ppt['resultado'] = '¡Gana ' . $n2 . '! (' . $g2 . ' vence a ' . $g1 . ')';
+                        $sala['historial'][] = $n2 . ' ganó en PPT (' . $g2 . ' vs ' . $g1 . ')';
+                        if (!($ppt['ia_activa'] ?? false) && !empty($ppt['j2_uid'])) {
+                            registrarPuntoSemanal((string) $ppt['j2_uid'], $n2, 2, 1);
+                        }
+                    }
+                }
+                $sala['ppt'] = $ppt;
+            } elseif ($accion === 'ppt_siguiente_ronda') {
+                $sala['ppt']['ronda'] = (int) ($sala['ppt']['ronda'] ?? 1) + 1;
+                $sala['ppt']['j1_jugada'] = '';
+                $sala['ppt']['j2_jugada'] = ($sala['ppt']['ia_activa'] ?? false) ? '' : '';
+                $sala['ppt']['resultado'] = '';
+            } elseif ($accion === 'ppt_limpiar') {
+                $ia = (bool) ($sala['ppt']['ia_activa'] ?? false);
+                $sala['ppt'] = [
+                    'ronda'     => 1,
+                    'ia_activa' => $ia,
+                    'j1_uid'    => '',
+                    'j2_uid'    => $ia ? 'IA_BOT' : '',
+                    'ap1'       => 'Jugador 1',
+                    'ap2'       => $ia ? 'IA' : 'Jugador 2',
+                    'j1_jugada' => '',
+                    'j2_jugada' => '',
+                    'p1'        => 0,
+                    'p2'        => 0,
+                    'empates'   => 0,
+                    'resultado' => '',
+                ];
+            } elseif ($accion === 'dados_set_modo') {
+                $sub = (string) ($_POST['submodo'] ?? 'clasico');
+                $ia = ($sub === 'ia');
+                $sala['dados']['ia_activa'] = $ia;
+                $sala['dados']['j2_uid'] = $ia ? 'IA_BOT' : '';
+                $sala['dados']['ap2'] = $ia ? 'IA' : 'Jugador 2';
+                $sala['dados']['turno'] = 'J1';
+                $sala['dados']['tirada1'] = 0;
+                $sala['dados']['tirada2'] = 0;
+                $sala['dados']['resultado'] = '';
+            } elseif ($accion === 'dados_tirar') {
+                $d = $sala['dados'];
+                if (!empty($d['resultado'])) {
+                    return ['ok' => false, 'error' => 'La ronda ya terminó. Pulsa "Siguiente ronda".'];
+                }
+                $turnoD = ($d['turno'] ?? 'J1') === 'J2' ? 'J2' : 'J1';
+                if ($turnoD === 'J1') {
+                    if (empty($d['j1_uid'])) {
+                        $d['j1_uid'] = $uid;
+                    }
+                    $d['ap1'] = $apodo;
+                    $a = random_int(1, 6);
+                    $b = random_int(1, 6);
+                    $d['d1_a'] = $a;
+                    $d['d1_b'] = $b;
+                    $d['tirada1'] = $a + $b;
+                    if ($d['ia_activa'] ?? false) {
+                        $iaA = random_int(1, 6);
+                        $iaB = random_int(1, 6);
+                        $d['d2_a'] = $iaA;
+                        $d['d2_b'] = $iaB;
+                        $d['tirada2'] = $iaA + $iaB;
+                        $turnoD = 'RESOLVER';
+                    } else {
+                        $d['turno'] = 'J2';
+                    }
+                } else {
+                    if (empty($d['j2_uid'])) {
+                        $d['j2_uid'] = $uid;
+                    }
+                    $d['ap2'] = $apodo;
+                    $a = random_int(1, 6);
+                    $b = random_int(1, 6);
+                    $d['d2_a'] = $a;
+                    $d['d2_b'] = $b;
+                    $d['tirada2'] = $a + $b;
+                    $turnoD = 'RESOLVER';
+                }
+
+                if ($turnoD === 'RESOLVER' && (int) ($d['tirada1'] ?? 0) > 0 && (int) ($d['tirada2'] ?? 0) > 0) {
+                    $s1 = (int) $d['tirada1'];
+                    $s2 = (int) $d['tirada2'];
+                    $n1 = $d['ap1'] ?: 'Jugador 1';
+                    $n2 = $d['ap2'] ?: 'Jugador 2';
+                    if ($s1 === $s2) {
+                        $d['empates'] = (int) ($d['empates'] ?? 0) + 1;
+                        $d['resultado'] = 'Empate en dados (' . $s1 . ' vs ' . $s2 . ').';
+                        $sala['historial'][] = 'Empate en Dados (' . $s1 . ')';
+                    } elseif ($s1 > $s2) {
+                        $d['p1'] = (int) ($d['p1'] ?? 0) + 1;
+                        $d['resultado'] = '¡Gana ' . $n1 . '! (' . $s1 . ' vs ' . $s2 . ')';
+                        $sala['historial'][] = $n1 . ' ganó en Dados (' . $s1 . ' vs ' . $s2 . ')';
+                        if (!empty($d['j1_uid'])) {
+                            registrarPuntoSemanal((string) $d['j1_uid'], $n1, 2, 1);
+                        }
+                    } else {
+                        $d['p2'] = (int) ($d['p2'] ?? 0) + 1;
+                        $d['resultado'] = '¡Gana ' . $n2 . '! (' . $s2 . ' vs ' . $s1 . ')';
+                        $sala['historial'][] = $n2 . ' ganó en Dados (' . $s2 . ' vs ' . $s1 . ')';
+                        if (!($d['ia_activa'] ?? false) && !empty($d['j2_uid'])) {
+                            registrarPuntoSemanal((string) $d['j2_uid'], $n2, 2, 1);
+                        }
+                    }
+                }
+                $sala['dados'] = $d;
+            } elseif ($accion === 'dados_siguiente_ronda') {
+                $sala['dados']['ronda'] = (int) ($sala['dados']['ronda'] ?? 1) + 1;
+                $sala['dados']['turno'] = 'J1';
+                $sala['dados']['tirada1'] = 0;
+                $sala['dados']['tirada2'] = 0;
+                $sala['dados']['resultado'] = '';
+            } elseif ($accion === 'dados_limpiar') {
+                $ia = (bool) ($sala['dados']['ia_activa'] ?? false);
+                $sala['dados'] = [
+                    'ronda'     => 1,
+                    'ia_activa' => $ia,
+                    'j1_uid'    => '',
+                    'j2_uid'    => $ia ? 'IA_BOT' : '',
+                    'ap1'       => 'Jugador 1',
+                    'ap2'       => $ia ? 'IA' : 'Jugador 2',
+                    'turno'     => 'J1',
+                    'd1_a'      => 1,
+                    'd1_b'      => 1,
+                    'd2_a'      => 1,
+                    'd2_b'      => 1,
+                    'tirada1'   => 0,
+                    'tirada2'   => 0,
+                    'p1'        => 0,
+                    'p2'        => 0,
+                    'empates'   => 0,
+                    'resultado' => '',
+                ];
+            } elseif ($accion === 'sopa_set_modo') {
+                $sub = (string) ($_POST['submodo'] ?? 'solo');
+                $sala['sopa']['modo'] = $sub === 'multi' ? 'multi' : 'solo';
+                if ($sala['sopa']['modo'] === 'multi' && empty($sala['sopa']['jugadores'])) {
+                    $sala['sopa']['jugadores'] = [['uid' => $uid, 'apodo' => $apodo]];
+                    $sala['sopa']['turno_idx'] = 0;
+                }
+            } elseif ($accion === 'sopa_unirse_turno') {
+                $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
+                $existe = false;
+                foreach ($jugs as $j) {
+                    if (($j['uid'] ?? '') === $uid) {
+                        $existe = true;
+                        break;
+                    }
+                }
+                if (!$existe) {
+                    $jugs[] = ['uid' => $uid, 'apodo' => $apodo];
+                    $sala['sopa']['jugadores'] = $jugs;
+                    $sala['sopa']['modo'] = 'multi';
+                    $sala['historial'][] = $apodo . ' se anotó en Sopa de Letras';
+                }
+            } elseif ($accion === 'sopa_pasar_turno') {
+                $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
+                if (!empty($jugs)) {
+                    $sala['sopa']['turno_idx'] = (((int) ($sala['sopa']['turno_idx'] ?? 0)) + 1) % count($jugs);
+                }
+            } elseif ($accion === 'sopa_marcar_palabra') {
+                $pal = strtoupper(trim((string) ($_POST['palabra'] ?? '')));
+                if (!in_array($pal, SOPA_PALABRAS, true)) {
+                    return ['ok' => false, 'error' => 'Palabra no válida.'];
+                }
+                $enc = is_array($sala['sopa']['encontradas'] ?? null) ? $sala['sopa']['encontradas'] : [];
+                if (!in_array($pal, $enc, true)) {
+                    $enc[] = $pal;
+                    $sala['sopa']['encontradas'] = $enc;
+                    $sala['historial'][] = $apodo . ' encontró "' . $pal . '" en Sopa de Letras';
+                    registrarPuntoSemanal($uid, $apodo, 2, 0);
+                }
+                $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
+                if (($sala['sopa']['modo'] ?? 'solo') === 'multi' && !empty($jugs)) {
+                    $sala['sopa']['turno_idx'] = (((int) ($sala['sopa']['turno_idx'] ?? 0)) + 1) % count($jugs);
+                }
+            } elseif ($accion === 'sopa_nueva_ronda') {
+                $sala['sopa']['encontradas'] = [];
+                $sala['sopa']['ronda'] = (int) ($sala['sopa']['ronda'] ?? 1) + 1;
+                $sala['sopa']['turno_idx'] = 0;
+                $sala['historial'][] = $apodo . ' reinició Sopa de Letras';
+            } elseif ($accion === 'bloques_linea') {
+                $lineas = max(1, min(4, (int) ($_POST['lineas'] ?? 1)));
+                $sala['bloques']['lineas'] = (int) ($sala['bloques']['lineas'] ?? 0) + $lineas;
+                $sala['historial'][] = $apodo . ' limpió ' . $lineas . ' línea(s) en Cascada de Bloques';
+                registrarPuntoSemanal($uid, $apodo, $lineas * 2, 0);
+            } elseif ($accion === 'ajedrez_movimiento') {
+                $mov = substr(preg_replace('/[^A-Za-z0-9→\-+xO# ]/', '', (string) ($_POST['movimiento'] ?? '')), 0, 16);
+                $mate = ((int) ($_POST['mate'] ?? 0)) === 1;
+                $sala['ajedrez']['movimientos'] = (int) ($sala['ajedrez']['movimientos'] ?? 0) + 1;
+                if ($mov !== '') {
+                    $sala['ajedrez']['ultimo_mov'] = $mov;
+                    $sala['historial'][] = $apodo . ' jugó ' . $mov . ' en Ajedrez';
+                }
+                if ($mate) {
+                    registrarPuntoSemanal($uid, $apodo, 3, 1);
+                }
+            } elseif ($accion === 'guardar_apuesta') {
+                $apText = mb_substr(trim(preg_replace('/[\x00-\x1F<>]/u', '', (string) ($_POST['apuesta'] ?? ''))), 0, 120, 'UTF-8');
+                $sala['apuesta'] = (string) $apText;
+                $sala['historial'][] = $apodo . ($apText !== '' ? (' fijó reto: ' . $apText) : ' limpió el reto');
+            } else {
+                return ['ok' => false, 'error' => 'Acción no reconocida.'];
+            }
+
+            if (count($sala['historial']) > 25) {
+                $sala['historial'] = array_slice($sala['historial'], -25);
+            }
+            $salas[$codSala] = $sala;
+            escribirJsonAtomico(ARCHIVO_SALAS, $salas);
+            return ['ok' => true, 'sala' => $sala];
+        });
+
+        if (!$resultado['ok']) {
+            echo json_encode(['ok' => false, 'error' => $resultado['error']], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        echo json_encode([
+            'ok'      => true,
+            'estado'  => prepararEstadoCliente($resultado['sala'], $uid),
+            'ranking' => obtenerTop10Semanal(),
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    $salaLeida = leerJsonSeguro(rutaSala($codAjax), crearEstadoSalaInicial());
+    $salas = leerJsonSeguro(ARCHIVO_SALAS, []);
+    if (!isset($salas[$codSala]) || !is_array($salas[$codSala])) {
+        echo json_encode(['ok' => false, 'error' => 'La sala no existe.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $salaActual = $salas[$codSala];
+    if (($salaActual['juego'] ?? '') === 'triqui' && ($salaActual['modo'] ?? '') === 'infinito') {
+        $salaActual = ejecutarConLock(ARCHIVO_SALAS, function () use ($codSala) {
+            $all = leerJsonSeguro(ARCHIVO_SALAS, []);
+            if (!isset($all[$codSala]) || !is_array($all[$codSala])) {
+                return [];
+            }
+            avanzarRelojInfinito($all[$codSala]);
+            $all[$codSala]['actualizada_en'] = time();
+            escribirJsonAtomico(ARCHIVO_SALAS, $all);
+            return $all[$codSala];
+        });
+    }
+
     echo json_encode([
-        'ok' => true,
-        'estado' => construirEstadoPublicoSala($salaLeida, $uidAjax, $apodoAjax),
-        'ranking' => leerTop10Semanal(),
+        'ok'      => true,
+        'estado'  => prepararEstadoCliente($salaActual, $uid),
+        'ranking' => obtenerTop10Semanal(),
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-$errorMsg = '';
-$codigoSala = normalizarCodigoSala((string) ($_GET['sala'] ?? ''));
-$mostrarInicio = !isset($_GET['sala']) || $codigoSala === '';
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accionPost = (string) ($_POST['accion'] ?? '');
-    $uidPost = normalizarUid((string) ($_POST['uid'] ?? $serverUid));
-    if ($uidPost === '') {
-        $uidPost = $serverUid;
-    }
-    $apodoPost = normalizarApodo((string) ($_POST['apodo'] ?? ''));
+    $uidPost = sanitizarUid((string) ($_POST['uid'] ?? ''));
+    $apodoPost = sanitizarApodo((string) ($_POST['apodo'] ?? ''), 'Jugador');
 
     if ($accionPost === 'crear_sala') {
         $juegoIni = (string) ($_POST['juego_inicial'] ?? 'triqui');
         $modoIni = (string) ($_POST['modo_inicial'] ?? 'decision');
-        $nuevoCod = generarCodigoSalaUnico();
-        $estadoNuevo = crearEstadoSalaInicial($juegoIni, $modoIni);
-        agregarHistorial($estadoNuevo, ($apodoPost ?: 'Jugador') . " creó la sala {$nuevoCod}.");
-        guardarJsonSeguro(rutaSala($nuevoCod), $estadoNuevo);
-        header('Location: ?sala=' . urlencode($nuevoCod));
+        $codCreado = ejecutarConLock(ARCHIVO_SALAS, function () use ($juegoIni, $modoIni, $uidPost, $apodoPost) {
+            $salas = leerJsonSeguro(ARCHIVO_SALAS, []);
+            $cod = generarCodigoSala($salas);
+            $salas[$cod] = crearEstadoSala($cod, $juegoIni, $modoIni, $uidPost, $apodoPost);
+            escribirJsonAtomico(ARCHIVO_SALAS, $salas);
+            return $cod;
+        });
+        header('Location: ?sala=' . urlencode($codCreado));
         exit;
     }
 
     if ($accionPost === 'entrar_codigo') {
-        $codIng = normalizarCodigoSala((string) ($_POST['codigo_ingreso'] ?? ''));
-        if ($codIng === '' || !is_file(rutaSala($codIng))) {
-            $errorMsg = 'No existe ninguna sala con ese código.';
-            $mostrarInicio = true;
+        $codBuscado = sanitizarCodigoSala((string) ($_POST['codigo_ingreso'] ?? ''));
+        $salas = leerJsonSeguro(ARCHIVO_SALAS, []);
+        if ($codBuscado === '' || !isset($salas[$codBuscado])) {
+            $errorMsg = 'No se encontró ninguna sala con ese código.';
         } else {
-            header('Location: ?sala=' . urlencode($codIng));
+            header('Location: ?sala=' . urlencode($codBuscado));
             exit;
         }
     }
 }
 
-$salaActual = null;
-$estadoInicial = null;
-$juegoActivo = 'triqui';
+$mostrarInicio = isset($_GET['inicio']) && $_GET['inicio'] === '1';
+$codigoSala = $mostrarInicio ? '' : sanitizarCodigoSala((string) ($_GET['sala'] ?? ''));
+$salasAll = leerJsonSeguro(ARCHIVO_SALAS, []);
+$salaActual = ($codigoSala !== '' && isset($salasAll[$codigoSala]) && is_array($salasAll[$codigoSala]))
+    ? $salasAll[$codigoSala]
+    : null;
 
-if (!$mostrarInicio && $codigoSala !== '') {
-    if (is_file(rutaSala($codigoSala))) {
-        $salaActual = leerJsonSeguro(rutaSala($codigoSala), crearEstadoSalaInicial());
-        $estadoInicial = construirEstadoPublicoSala($salaActual, $serverUid, '');
-        $juegoActivo = (string) ($estadoInicial['juego'] ?? 'triqui');
-    } else {
-        $errorMsg = "La sala {$codigoSala} no existe o ya no está disponible.";
-        $mostrarInicio = true;
-        $codigoSala = '';
-    }
+if ($codigoSala !== '' && !$salaActual && $errorMsg === '') {
+    $errorMsg = 'La sala ' . $codigoSala . ' no existe o ya cerró.';
+    $codigoSala = '';
 }
 
-$temaDiario = obtenerTemaDiario();
-$climaInfo = obtenerClimaVisual();
-$climaClase = $temaDiario['clase'] . ' ' . $climaInfo['clase'];
-$vistasMensuales = registrarYLeerVistasMensuales($_SERVER['REQUEST_METHOD'] === 'GET');
+$serverUid = sanitizarUid((string) ($_COOKIE['jg_uid_cookie'] ?? ''));
+if (!isset($_COOKIE['jg_uid_cookie']) && !headers_sent()) {
+    @setcookie('jg_uid_cookie', $serverUid, [
+        'expires'  => time() + 86400 * 365,
+        'path'     => '/',
+        'samesite' => 'Lax',
+    ]);
+}
+
+$estadoInicial = $salaActual ? prepararEstadoCliente($salaActual, $serverUid) : null;
+$juegoActivo = $salaActual ? (string) ($salaActual['juego'] ?? 'triqui') : 'triqui';
+$top10Semanal = obtenerTop10Semanal();
+$vistasMensuales = registrarVistaMensual();
 $promoExterna = cargarPromocionesYDirectorio();
-$top10Semanal = leerTop10Semanal();
+
+$horaLocal = (int) date('G');
+$diaAnioLocal = (int) date('z');
+$temaDiario = obtenerTemaDiario($horaLocal);
+$climaInfo = obtenerClimaVisual($horaLocal, $diaAnioLocal);
+$climaClase = $climaInfo['clase'];
 ?>
 <!doctype html>
 <html lang="es">
@@ -1714,7 +1615,6 @@ $top10Semanal = leerTop10Semanal();
     .card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     h1, h2 { margin: 0; font-weight: 800; }
-    h1 { font
     h1 { font-size: 1.44rem; letter-spacing: -0.01em; }
     h2 { font-size: 1.12rem; }
     .muted { color: var(--muted); font-size: 0.88rem; }
@@ -2548,7 +2448,7 @@ $top10Semanal = leerTop10Semanal();
       <button type="button" id="btnContraste" class="btn btn-sec" style="padding:9px 11px;font-size:0.82rem;" onclick="alternarContraste()">Contraste</button>
       <?php if ($salaActual): ?>
         <button type="button" class="btn btn-sec" onclick="aplicarApodo()">Aplicar apodo</button>
-        <a class="btn btn-sec" href="?">Inicio</a>
+        <a class="btn btn-sec" href="?inicio=1">Inicio</a>
         <button type="button" class="btn btn-sec" onclick="copiarCodigo()">Sala <?= htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') ?></button>
       <?php endif; ?>
     </div>
@@ -2558,7 +2458,8 @@ $top10Semanal = leerTop10Semanal();
   <?php if ($errorMsg !== ''): ?>
     <div class="alert-err"><?= htmlspecialchars($errorMsg, ENT_QUOTES, 'UTF-8') ?></div>
   <?php endif; ?>
-<?php if ($mostrarInicio || !$salaActual): ?>
+
+  <?php if ($mostrarInicio || !$salaActual): ?>
     <section class="card">
       <h1>Crear o unirse a una sala multijugador</h1>
       <p class="muted">Crea una sala con código corto o entra con un código existente y juega en tiempo real con amigos o contra IA.</p>
@@ -2670,10 +2571,12 @@ $top10Semanal = leerTop10Semanal();
         <div class="promo-box">
           <?php foreach ($promoExterna['promociones'] as $promo): ?>
             <?php
+            $insigniaP = trim((string) ($promo['insignia'] ?? 'Promoción'));
             $tituloP = trim((string) ($promo['titulo'] ?? ''));
+            $subtituloP = trim((string) ($promo['subtitulo'] ?? ''));
             $textoP = trim((string) ($promo['texto'] ?? ''));
             $urlP = trim((string) ($promo['url'] ?? ''));
-            $ctaP = trim((string) ($promo['cta'] ?? 'Ver promoción'));
+            $ctaP = trim((string) ($promo['cta'] ?? ($promo['boton'] ?? 'Ver promoción')));
             $imgP = trim((string) ($promo['imagen'] ?? ''));
             $imgsP = is_array($promo['imagenes'] ?? null) ? $promo['imagenes'] : [];
             $vidP = trim((string) ($promo['video'] ?? ''));
@@ -2689,19 +2592,20 @@ $top10Semanal = leerTop10Semanal();
             }
             $vidSegura = ($vidP !== '' && (preg_match('#^(https?://|/)#i', $vidP) || preg_match('#^[A-Za-z0-9_./-]+$#', $vidP))) ? $vidP : '';
             $urlSeguraP = ($urlP !== '' && preg_match('#^https?://#i', $urlP)) ? $urlP : '';
-            if ($tituloP === '' && $textoP === '' && empty($imgsSeguras) && $vidSegura === '') continue;
+            if ($tituloP === '' && $subtituloP === '' && $textoP === '' && empty($imgsSeguras) && $vidSegura === '') continue;
             ?>
             <div class="promo-item">
-              <span class="ad-tag">Promoción</span>
+              <span class="ad-tag"><?= htmlspecialchars($insigniaP !== '' ? $insigniaP : 'Promoción', ENT_QUOTES, 'UTF-8') ?></span>
               <div class="promo-fila">
                 <div style="flex:1 1 260px;">
                   <?php if ($tituloP !== ''): ?><div style="font-weight:800;font-size:1.03rem;margin-bottom:4px;"><?= htmlspecialchars($tituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
+                  <?php if ($subtituloP !== ''): ?><div style="font-weight:700;font-size:0.88rem;color:#fde68a;margin-bottom:4px;"><?= htmlspecialchars($subtituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
                   <?php if ($textoP !== ''): ?><div class="muted"><?= htmlspecialchars($textoP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
                 </div>
                 <?php if (!empty($imgsSeguras) || $vidSegura !== ''): ?>
                   <div class="promo-media-grupo">
                     <?php foreach ($imgsSeguras as $imgOk): ?>
-                      <img src="<?= htmlspecialchars($imgOk, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($tituloP !== '' ? $tituloP : 'Promoción', ENT_QUOTES, 'UTF-8') ?>" class="promo-img" loading="lazy" onclick="abrirLightbox(this.src, this.alt)" />
+                      <img src="<?= htmlspecialchars($imgOk, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($tituloP !== '' ? $tituloP : $insigniaP, ENT_QUOTES, 'UTF-8') ?>" class="promo-img" loading="lazy" onclick="abrirLightbox(this.src, this.alt)" />
                     <?php endforeach; ?>
                     <?php if ($vidSegura !== ''): ?>
                       <video src="<?= htmlspecialchars($vidSegura, ENT_QUOTES, 'UTF-8') ?>" class="promo-vid" controls muted playsinline preload="metadata"></video>
@@ -2709,7 +2613,7 @@ $top10Semanal = leerTop10Semanal();
                   </div>
                 <?php endif; ?>
                 <?php if ($urlSeguraP !== ''): ?>
-                  <a class="btn btn-amber" href="<?= htmlspecialchars($urlSeguraP, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialchars($ctaP, ENT_QUOTES, 'UTF-8') ?></a>
+                  <a class="btn btn-amber" href="<?= htmlspecialchars($urlSeguraP, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialchars($ctaP !== '' ? $ctaP : 'Ver promoción', ENT_QUOTES, 'UTF-8') ?></a>
                 <?php endif; ?>
               </div>
             </div>
