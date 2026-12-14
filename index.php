@@ -5,9 +5,9 @@ if (isset($_GET['ping'])) {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     echo json_encode([
-        'ok'     => true,
+        'ok'           => true,
         'ia_vigilante' => 'activa',
-        'ts'     => time(),
+        'ts'           => time(),
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -43,7 +43,7 @@ const REGLAS_MODO = [
     'decision' => 'Cada jugador coloca hasta 3 fichas; al poner la 4.ª se borra la más antigua de tu bando.',
     'infinito' => 'Reloj de 2:00 por bando (X y O); el tiempo corre solo en el turno activo.',
     'clasico'  => 'Clásico 1 vs 1 en la misma sala: gana quien logre 3 en línea o empate al llenar.',
-    'ia'       => 'Juega contra la IA de la sala (elige entre Normal o Difícil).',
+    'ia'       => 'Juega contra la IA de la sala (Normal o Difícil). La IA mueve automáticamente en su turno.',
 ];
 
 const LINEAS_GANADORAS = [
@@ -63,7 +63,6 @@ const BANCO_AHORCADO = [
     ['palabra' => 'ESTRATEGA',   'pista' => 'Quien planea jugadas a futuro'],
 ];
 
-// Cuadrícula 14x14 súper difícil con 12 palabras ocultas en distintas direcciones, diagonales y reversas
 const SOPA_FILAS = [
     'INGENIERIAXQLM',
     'ZAMORTIGUADORN',
@@ -194,15 +193,10 @@ function sanitizarApodo(string $raw, string $fallback = 'Jugador'): string
     return mb_substr((string) $limpio, 0, 20, 'UTF-8');
 }
 
-/**
- * Devuelve la clave y el timestamp del último lunes a las 00:00:00 (America/Bogota).
- * Si hoy es lunes, devuelve hoy a las 00:00:00.
- * El ranking semanal solo se reinicia cuando llega un nuevo lunes.
- */
 function infoSemanaLunesActual(?int $ahora = null): array
 {
     $ts = $ahora ?? time();
-    $diaSemana = (int) date('N', $ts); // 1 = Lunes ... 7 = Domingo
+    $diaSemana = (int) date('N', $ts);
     $diasDesdeLunes = $diaSemana - 1;
     $inicioLunes = strtotime(date('Y-m-d 00:00:00', $ts) . ' -' . $diasDesdeLunes . ' days');
     if ($inicioLunes === false) {
@@ -212,11 +206,6 @@ function infoSemanaLunesActual(?int $ahora = null): array
         'clave'        => 'lunes_' . date('Y-m-d', $inicioLunes),
         'lunes_inicio' => $inicioLunes,
     ];
-}
-
-function claveSemanaActual(): string
-{
-    return (string) infoSemanaLunesActual()['clave'];
 }
 
 function normalizarJugadoresRanking($rawJugadores): array
@@ -316,11 +305,7 @@ function cargarRankingSemanalPersistente(): array
         }
     }
 
-    if ($mejor !== null) {
-        return $mejor;
-    }
-
-    return $vacio;
+    return $mejor ?? $vacio;
 }
 
 function guardarRankingSemanalPersistente(array $db): void
@@ -444,7 +429,7 @@ function obtenerTemaDiario(int $hora): array
     if ($hora >= 12 && $hora < 19) {
         return ['franja' => 'Tarde', 'nombre' => 'Horizonte Ámbar'];
     }
-    return ['franja' => 'Noche', 'nombre' => 'Nebulosa Serenas'];
+    return ['franja' => 'Noche', 'nombre' => 'Nebulosa Serena'];
 }
 
 function obtenerClimaVisual(int $hora, int $diaAnio): array
@@ -477,22 +462,7 @@ function obtenerClimaVisual(int $hora, int $diaAnio): array
 function cargarPromocionesYDirectorio(): array
 {
     $defecto = [
-        'directorio' => [
-            [
-                'nombre'    => 'Kyzor Store',
-                'categoria' => 'Tienda Online',
-                'direccion' => 'Acacías, Meta',
-                'telefono'  => 'WhatsApp / IG / TikTok',
-                'enlace'    => '',
-            ],
-            [
-                'nombre'    => 'NimbleGo',
-                'categoria' => 'Domicilios',
-                'direccion' => 'Acacías, Meta',
-                'telefono'  => 'Servicio local rápido',
-                'enlace'    => '',
-            ],
-        ],
+        'directorio'  => [],
         'promociones' => [],
     ];
 
@@ -509,9 +479,27 @@ function cargarPromocionesYDirectorio(): array
         return $defecto;
     }
 
+    $dirList = [];
+    if (isset($data['directorio']) && is_array($data['directorio'])) {
+        $dirList = $data['directorio'];
+    } elseif (isset($data['comercios']) && is_array($data['comercios'])) {
+        $dirList = $data['comercios'];
+    } elseif (isset($data['aliados']) && is_array($data['aliados'])) {
+        $dirList = $data['aliados'];
+    }
+
+    $promoList = [];
+    if (isset($data['promociones']) && is_array($data['promociones'])) {
+        $promoList = $data['promociones'];
+    } elseif (isset($data['anuncios']) && is_array($data['anuncios'])) {
+        $promoList = $data['anuncios'];
+    } elseif (isset($data['promos']) && is_array($data['promos'])) {
+        $promoList = $data['promos'];
+    }
+
     return [
-        'directorio'  => isset($data['directorio']) && is_array($data['directorio']) ? $data['directorio'] : [],
-        'promociones' => isset($data['promociones']) && is_array($data['promociones']) ? $data['promociones'] : [],
+        'directorio'  => $dirList,
+        'promociones' => $promoList,
     ];
 }
 
@@ -592,9 +580,9 @@ function crearEstadoSala(string $codigo, string $juego = 'triqui', string $modo 
         'reloj_o'         => 120,
         'ultimo_tick'     => $ahora,
         'triqui_j1_uid'   => $uidClean,
-        'triqui_j2_uid'   => '',
+        'triqui_j2_uid'   => $modo === 'ia' ? 'IA_BOT' : '',
         'triqui_ap1'      => $apClean,
-        'triqui_ap2'      => '',
+        'triqui_ap2'      => $modo === 'ia' ? 'IA (Difícil)' : '',
         'triqui_ficha_j1' => 'X',
         'triqui_ficha_j2' => 'O',
         'racha'           => ['quien' => '', 'num' => 0],
@@ -657,6 +645,12 @@ function crearEstadoSala(string $codigo, string $juego = 'triqui', string $modo 
             'rondas' => 1,
         ],
         'ajedrez' => [
+            'modo'        => '1v1',
+            'turno'       => 'W',
+            'j1_uid'      => '',
+            'j2_uid'      => '',
+            'ap1'         => 'Jugador 1 (Blancas)',
+            'ap2'         => 'Jugador 2 (Negras)',
             'movimientos' => 0,
             'ultimo_mov'  => '—',
             'partidas'    => 1,
@@ -759,27 +753,41 @@ function aplicarJugadaTriqui(array &$sala, int $celda, string $actorUid, string 
     $esIa = ($modo === 'ia');
 
     if ($esIa) {
-        if (($sala['turno'] ?? 'J1') !== 'J1') {
-            return ['ok' => false, 'error' => 'Es el turno de la IA.'];
+        if ($actorUid !== 'IA_BOT' && ($sala['turno'] ?? 'J1') !== 'J1') {
+            return ['ok' => false, 'error' => 'Es el turno de la IA. Espera o no muevas por el rival.'];
         }
-        $sala['triqui_j1_uid'] = $actorUid;
-        $sala['triqui_ap1'] = $apClean;
-        $sala['triqui_ap2'] = 'IA (' . ucfirst((string) ($sala['dificultad'] ?? 'dificil')) . ')';
-        $sala['triqui_ficha_j1'] = 'X';
-        $sala['triqui_ficha_j2'] = 'O';
+        if ($actorUid !== 'IA_BOT') {
+            if (empty($sala['triqui_j1_uid'])) {
+                $sala['triqui_j1_uid'] = $actorUid;
+            } elseif ($sala['triqui_j1_uid'] !== $actorUid) {
+                return ['ok' => false, 'error' => 'Este puesto Vs IA pertenece a ' . ($sala['triqui_ap1'] ?: 'Jugador 1') . '.'];
+            }
+            $sala['triqui_ap1'] = $apClean;
+            $sala['triqui_j2_uid'] = 'IA_BOT';
+            $sala['triqui_ap2'] = 'IA (' . ucfirst((string) ($sala['dificultad'] ?? 'dificil')) . ')';
+            $sala['triqui_ficha_j1'] = 'X';
+            $sala['triqui_ficha_j2'] = 'O';
+        }
     } else {
-        if (empty($sala['triqui_j1_uid']) || $sala['triqui_j1_uid'] === $actorUid) {
+        if (empty($sala['triqui_j1_uid'])) {
             $sala['triqui_j1_uid'] = $actorUid;
             $sala['triqui_ap1'] = $apClean;
-        } elseif (empty($sala['triqui_j2_uid']) || $sala['triqui_j2_uid'] === $actorUid) {
+        } elseif ($sala['triqui_j1_uid'] === $actorUid) {
+            $sala['triqui_ap1'] = $apClean;
+        } elseif (empty($sala['triqui_j2_uid'])) {
             $sala['triqui_j2_uid'] = $actorUid;
             $sala['triqui_ap2'] = $apClean;
+        } elseif ($sala['triqui_j2_uid'] === $actorUid) {
+            $sala['triqui_ap2'] = $apClean;
+        } else {
+            return ['ok' => false, 'error' => 'Los dos puestos de Triqui ya están ocupados.'];
         }
+
         $rolTurno = ($sala['turno'] ?? 'J1') === 'J2' ? 'J2' : 'J1';
         $uidEsperado = $rolTurno === 'J1' ? (string) ($sala['triqui_j1_uid'] ?? '') : (string) ($sala['triqui_j2_uid'] ?? '');
         if ($uidEsperado !== '' && $uidEsperado !== $actorUid) {
             $nomEsperado = $rolTurno === 'J1' ? ($sala['triqui_ap1'] ?: 'Jugador 1') : ($sala['triqui_ap2'] ?: 'Jugador 2');
-            return ['ok' => false, 'error' => 'Le toca jugar a ' . $nomEsperado . '.'];
+            return ['ok' => false, 'error' => 'Turno bloqueado: le toca jugar a ' . $nomEsperado . '.'];
         }
     }
 
@@ -896,6 +904,40 @@ function prepararEstadoCliente(array $sala, string $uid): array
         $rol = 'J2';
     }
     $copia['mi_rol_triqui'] = $rol;
+    $copia['mi_uid'] = $uid;
+
+    $ppt = is_array($sala['ppt'] ?? null) ? $sala['ppt'] : [];
+    $copia['ppt']['j1_eligio'] = !empty($ppt['j1_jugada']);
+    $copia['ppt']['j2_eligio'] = !empty($ppt['j2_jugada']);
+    $copia['ppt']['es_j1'] = (($ppt['j1_uid'] ?? '') === $uid);
+    $copia['ppt']['es_j2'] = (($ppt['j2_uid'] ?? '') === $uid);
+    unset($copia['ppt']['j1_uid'], $copia['ppt']['j2_uid']);
+
+    $d = is_array($sala['dados'] ?? null) ? $sala['dados'] : [];
+    $turnoD = ($d['turno'] ?? 'J1') === 'J2' ? 'J2' : 'J1';
+    $uidEspD = $turnoD === 'J1' ? (string) ($d['j1_uid'] ?? '') : (string) ($d['j2_uid'] ?? '');
+    $copia['dados']['puede_tirar'] = empty($d['resultado']) && ($uidEspD === '' || $uidEspD === $uid);
+    $copia['dados']['es_j1'] = (($d['j1_uid'] ?? '') === $uid);
+    $copia['dados']['es_j2'] = (($d['j2_uid'] ?? '') === $uid);
+    unset($copia['dados']['j1_uid'], $copia['dados']['j2_uid']);
+
+    $aj = is_array($sala['ajedrez'] ?? null) ? $sala['ajedrez'] : [];
+    $turnoAj = ($aj['turno'] ?? 'W') === 'B' ? 'B' : 'W';
+    $modoAj = (string) ($aj['modo'] ?? '1v1');
+    $uidJ1Aj = (string) ($aj['j1_uid'] ?? '');
+    $uidJ2Aj = (string) ($aj['j2_uid'] ?? '');
+    $puedeMoverAj = false;
+    if ($modoAj === 'ia') {
+        $puedeMoverAj = ($turnoAj === 'W') && ($uidJ1Aj === '' || $uidJ1Aj === $uid);
+    } else {
+        $uidEspAj = $turnoAj === 'W' ? $uidJ1Aj : $uidJ2Aj;
+        $puedeMoverAj = ($uidEspAj === '' || $uidEspAj === $uid);
+    }
+    $copia['ajedrez']['puede_mover'] = $puedeMoverAj;
+    $copia['ajedrez']['es_j1'] = ($uidJ1Aj === $uid);
+    $copia['ajedrez']['es_j2'] = ($uidJ2Aj === $uid);
+    unset($copia['ajedrez']['j1_uid'], $copia['ajedrez']['j2_uid']);
+
     $copia['sopa']['es_mi_turno'] = true;
     $copia['sopa']['turno_apodo'] = '';
     if (($sala['sopa']['modo'] ?? 'solo') === 'multi') {
@@ -907,6 +949,7 @@ function prepararEstadoCliente(array $sala, string $uid): array
             $copia['sopa']['es_mi_turno'] = ((string) ($actualJug['uid'] ?? '')) === $uid;
         }
     }
+
     unset($copia['triqui_j1_uid'], $copia['triqui_j2_uid'], $copia['ahorcado']['autor_uid']);
     return $copia;
 }
@@ -964,6 +1007,20 @@ if ($esAjax) {
             $sala = $salas[$codSala];
             $sala['actualizada_en'] = time();
 
+            if (!isset($sala['ajedrez']) || !is_array($sala['ajedrez'])) {
+                $sala['ajedrez'] = [
+                    'modo'        => '1v1',
+                    'turno'       => 'W',
+                    'j1_uid'      => '',
+                    'j2_uid'      => '',
+                    'ap1'         => 'Jugador 1 (Blancas)',
+                    'ap2'         => 'Jugador 2 (Negras)',
+                    'movimientos' => 0,
+                    'ultimo_mov'  => '—',
+                    'partidas'    => 1,
+                ];
+            }
+
             if ($accion === 'sincronizar_apodo') {
                 if (($sala['triqui_j1_uid'] ?? '') === $uid) {
                     $sala['triqui_ap1'] = $apodo;
@@ -979,6 +1036,11 @@ if ($esAjax) {
                     $sala['dados']['ap1'] = $apodo;
                 } elseif (($sala['dados']['j2_uid'] ?? '') === $uid) {
                     $sala['dados']['ap2'] = $apodo;
+                }
+                if (($sala['ajedrez']['j1_uid'] ?? '') === $uid) {
+                    $sala['ajedrez']['ap1'] = $apodo . ' (Blancas)';
+                } elseif (($sala['ajedrez']['j2_uid'] ?? '') === $uid) {
+                    $sala['ajedrez']['ap2'] = $apodo . ' (Negras)';
                 }
             } elseif ($accion === 'cambiar_juego') {
                 $nj = (string) ($_POST['juego'] ?? 'triqui');
@@ -1118,7 +1180,9 @@ if ($esAjax) {
                 $sub = (string) ($_POST['submodo'] ?? 'clasico');
                 $ia = ($sub === 'ia');
                 $sala['ppt']['ia_activa'] = $ia;
+                $sala['ppt']['j1_uid'] = '';
                 $sala['ppt']['j2_uid'] = $ia ? 'IA_BOT' : '';
+                $sala['ppt']['ap1'] = 'Jugador 1';
                 $sala['ppt']['ap2'] = $ia ? 'IA' : 'Jugador 2';
                 $sala['ppt']['j1_jugada'] = '';
                 $sala['ppt']['j2_jugada'] = '';
@@ -1132,16 +1196,35 @@ if ($esAjax) {
                 if (!empty($ppt['resultado'])) {
                     return ['ok' => false, 'error' => 'La ronda ya terminó. Pulsa "Siguiente ronda".'];
                 }
-                if (empty($ppt['j1_uid']) || $ppt['j1_uid'] === $uid) {
+                if (empty($ppt['j1_uid'])) {
                     $ppt['j1_uid'] = $uid;
                     $ppt['ap1'] = $apodo;
+                    if (!empty($ppt['j1_jugada'])) {
+                        return ['ok' => false, 'error' => 'Ya enviaste tu jugada en esta ronda.'];
+                    }
                     $ppt['j1_jugada'] = $jug;
-                } elseif (!($ppt['ia_activa'] ?? false) && (empty($ppt['j2_uid']) || $ppt['j2_uid'] === $uid)) {
-                    $ppt['j2_uid'] = $uid;
-                    $ppt['ap2'] = $apodo;
-                    $ppt['j2_jugada'] = $jug;
+                } elseif (($ppt['j1_uid'] ?? '') === $uid) {
+                    if (!empty($ppt['j1_jugada'])) {
+                        return ['ok' => false, 'error' => 'Ya elegiste tu jugada; espera al otro jugador.'];
+                    }
+                    $ppt['ap1'] = $apodo;
+                    $ppt['j1_jugada'] = $jug;
+                } elseif (!($ppt['ia_activa'] ?? false)) {
+                    if (empty($ppt['j2_uid'])) {
+                        $ppt['j2_uid'] = $uid;
+                        $ppt['ap2'] = $apodo;
+                        $ppt['j2_jugada'] = $jug;
+                    } elseif (($ppt['j2_uid'] ?? '') === $uid) {
+                        if (!empty($ppt['j2_jugada'])) {
+                            return ['ok' => false, 'error' => 'Ya elegiste tu jugada en esta ronda.'];
+                        }
+                        $ppt['ap2'] = $apodo;
+                        $ppt['j2_jugada'] = $jug;
+                    } else {
+                        return ['ok' => false, 'error' => 'Los dos puestos de esta ronda ya están ocupados.'];
+                    }
                 } else {
-                    return ['ok' => false, 'error' => 'Los dos puestos de esta ronda ya están ocupados.'];
+                    return ['ok' => false, 'error' => 'Este duelo Vs IA ya tiene jugador asignado.'];
                 }
 
                 if (($ppt['ia_activa'] ?? false) && ($ppt['j1_jugada'] ?? '') !== '' && ($ppt['j2_jugada'] ?? '') === '') {
@@ -1182,7 +1265,7 @@ if ($esAjax) {
             } elseif ($accion === 'ppt_siguiente_ronda') {
                 $sala['ppt']['ronda'] = (int) ($sala['ppt']['ronda'] ?? 1) + 1;
                 $sala['ppt']['j1_jugada'] = '';
-                $sala['ppt']['j2_jugada'] = '';
+                $sala['ppt']['j2_jugada'] = ($sala['ppt']['ia_activa'] ?? false) ? '' : '';
                 $sala['ppt']['resultado'] = '';
             } elseif ($accion === 'ppt_limpiar') {
                 $ia = (bool) ($sala['ppt']['ia_activa'] ?? false);
@@ -1204,7 +1287,9 @@ if ($esAjax) {
                 $sub = (string) ($_POST['submodo'] ?? 'clasico');
                 $ia = ($sub === 'ia');
                 $sala['dados']['ia_activa'] = $ia;
+                $sala['dados']['j1_uid'] = '';
                 $sala['dados']['j2_uid'] = $ia ? 'IA_BOT' : '';
+                $sala['dados']['ap1'] = 'Jugador 1';
                 $sala['dados']['ap2'] = $ia ? 'IA' : 'Jugador 2';
                 $sala['dados']['turno'] = 'J1';
                 $sala['dados']['tirada1'] = 0;
@@ -1219,6 +1304,8 @@ if ($esAjax) {
                 if ($turnoD === 'J1') {
                     if (empty($d['j1_uid'])) {
                         $d['j1_uid'] = $uid;
+                    } elseif ($d['j1_uid'] !== $uid) {
+                        return ['ok' => false, 'error' => 'Turno bloqueado: le toca tirar a ' . ($d['ap1'] ?: 'Jugador 1') . '.'];
                     }
                     $d['ap1'] = $apodo;
                     $a = random_int(1, 6);
@@ -1237,8 +1324,16 @@ if ($esAjax) {
                         $d['turno'] = 'J2';
                     }
                 } else {
+                    if ($d['ia_activa'] ?? false) {
+                        return ['ok' => false, 'error' => 'La IA tira automáticamente en su turno.'];
+                    }
                     if (empty($d['j2_uid'])) {
+                        if ($d['j1_uid'] === $uid) {
+                            return ['ok' => false, 'error' => 'No puedes tirar por el otro jugador.'];
+                        }
                         $d['j2_uid'] = $uid;
+                    } elseif ($d['j2_uid'] !== $uid) {
+                        return ['ok' => false, 'error' => 'Turno bloqueado: le toca tirar a ' . ($d['ap2'] ?: 'Jugador 2') . '.'];
                     }
                     $d['ap2'] = $apodo;
                     $a = random_int(1, 6);
@@ -1327,9 +1422,24 @@ if ($esAjax) {
             } elseif ($accion === 'sopa_pasar_turno') {
                 $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
                 if (!empty($jugs)) {
-                    $sala['sopa']['turno_idx'] = (((int) ($sala['sopa']['turno_idx'] ?? 0)) + 1) % count($jugs);
+                    $idx = ((int) ($sala['sopa']['turno_idx'] ?? 0)) % count($jugs);
+                    $actualJug = $jugs[$idx];
+                    if (!empty($actualJug['uid']) && $actualJug['uid'] !== $uid) {
+                        return ['ok' => false, 'error' => 'Solo ' . ($actualJug['apodo'] ?: 'el jugador en turno') . ' puede pasar su turno.'];
+                    }
+                    $sala['sopa']['turno_idx'] = ($idx + 1) % count($jugs);
                 }
             } elseif ($accion === 'sopa_marcar_palabra') {
+                if (($sala['sopa']['modo'] ?? 'solo') === 'multi') {
+                    $jugs = is_array($sala['sopa']['jugadores'] ?? null) ? $sala['sopa']['jugadores'] : [];
+                    if (!empty($jugs)) {
+                        $idx = ((int) ($sala['sopa']['turno_idx'] ?? 0)) % count($jugs);
+                        $actualJug = $jugs[$idx];
+                        if (!empty($actualJug['uid']) && $actualJug['uid'] !== $uid) {
+                            return ['ok' => false, 'error' => 'Turno bloqueado: le toca a ' . ($actualJug['apodo'] ?: 'otro jugador') . '.'];
+                        }
+                    }
+                }
                 $pal = strtoupper(trim((string) ($_POST['palabra'] ?? '')));
                 if (!in_array($pal, SOPA_PALABRAS, true)) {
                     return ['ok' => false, 'error' => 'Palabra no válida.'];
@@ -1355,15 +1465,84 @@ if ($esAjax) {
                 $sala['bloques']['lineas'] = (int) ($sala['bloques']['lineas'] ?? 0) + $lineas;
                 $sala['historial'][] = $apodo . ' limpió ' . $lineas . ' línea(s) en Cascada de Bloques';
                 registrarPuntoSemanal($uid, $apodo, $lineas * 2, 0);
+            } elseif ($accion === 'ajedrez_set_modo') {
+                $sub = (string) ($_POST['submodo'] ?? '1v1');
+                $esIaAj = ($sub === 'ia');
+                $sala['ajedrez']['modo'] = $esIaAj ? 'ia' : '1v1';
+                $sala['ajedrez']['turno'] = 'W';
+                $sala['ajedrez']['j1_uid'] = '';
+                $sala['ajedrez']['j2_uid'] = $esIaAj ? 'IA_BOT' : '';
+                $sala['ajedrez']['ap1'] = 'Jugador 1 (Blancas)';
+                $sala['ajedrez']['ap2'] = $esIaAj ? 'IA (Negras)' : 'Jugador 2 (Negras)';
+                $sala['ajedrez']['ultimo_mov'] = '—';
+                $sala['historial'][] = $apodo . ' configuró Ajedrez en ' . ($esIaAj ? 'Vs IA' : '1 vs 1');
+            } elseif ($accion === 'ajedrez_reiniciar') {
+                $esIaAj = (($sala['ajedrez']['modo'] ?? '1v1') === 'ia');
+                $sala['ajedrez']['turno'] = 'W';
+                $sala['ajedrez']['j1_uid'] = '';
+                $sala['ajedrez']['j2_uid'] = $esIaAj ? 'IA_BOT' : '';
+                $sala['ajedrez']['ap1'] = 'Jugador 1 (Blancas)';
+                $sala['ajedrez']['ap2'] = $esIaAj ? 'IA (Negras)' : 'Jugador 2 (Negras)';
+                $sala['ajedrez']['partidas'] = (int) ($sala['ajedrez']['partidas'] ?? 1) + 1;
+                $sala['ajedrez']['ultimo_mov'] = '—';
+                $sala['historial'][] = $apodo . ' reinició la partida de Ajedrez';
             } elseif ($accion === 'ajedrez_movimiento') {
+                $modoAj = (string) ($sala['ajedrez']['modo'] ?? '1v1');
+                $turnoAj = ($sala['ajedrez']['turno'] ?? 'W') === 'B' ? 'B' : 'W';
+                $esIaMove = ((int) ($_POST['es_ia'] ?? 0)) === 1;
+
+                if ($esIaMove) {
+                    if ($modoAj !== 'ia' || $turnoAj !== 'B') {
+                        return ['ok' => false, 'error' => 'No corresponde mover a la IA en este momento.'];
+                    }
+                } else {
+                    if ($modoAj === 'ia') {
+                        if ($turnoAj !== 'W') {
+                            return ['ok' => false, 'error' => 'Turno bloqueado: espera el movimiento de la IA.'];
+                        }
+                        if (empty($sala['ajedrez']['j1_uid'])) {
+                            $sala['ajedrez']['j1_uid'] = $uid;
+                        } elseif ($sala['ajedrez']['j1_uid'] !== $uid) {
+                            return ['ok' => false, 'error' => 'Solo ' . ($sala['ajedrez']['ap1'] ?: 'Jugador 1') . ' juega con Blancas contra la IA.'];
+                        }
+                        $sala['ajedrez']['ap1'] = $apodo . ' (Blancas)';
+                        $sala['ajedrez']['j2_uid'] = 'IA_BOT';
+                        $sala['ajedrez']['ap2'] = 'IA (Negras)';
+                    } else {
+                        if ($turnoAj === 'W') {
+                            if (empty($sala['ajedrez']['j1_uid'])) {
+                                if (($sala['ajedrez']['j2_uid'] ?? '') === $uid) {
+                                    return ['ok' => false, 'error' => 'Ya ocupaste las Negras; no puedes mover las Blancas.'];
+                                }
+                                $sala['ajedrez']['j1_uid'] = $uid;
+                            } elseif ($sala['ajedrez']['j1_uid'] !== $uid) {
+                                return ['ok' => false, 'error' => 'Turno bloqueado: le toca mover a Blancas.'];
+                            }
+                            $sala['ajedrez']['ap1'] = $apodo . ' (Blancas)';
+                        } else {
+                            if (empty($sala['ajedrez']['j2_uid'])) {
+                                if (($sala['ajedrez']['j1_uid'] ?? '') === $uid) {
+                                    return ['ok' => false, 'error' => 'No puedes mover las Negras por el otro jugador.'];
+                                }
+                                $sala['ajedrez']['j2_uid'] = $uid;
+                            } elseif ($sala['ajedrez']['j2_uid'] !== $uid) {
+                                return ['ok' => false, 'error' => 'Turno bloqueado: le toca mover a Negras.'];
+                            }
+                            $sala['ajedrez']['ap2'] = $apodo . ' (Negras)';
+                        }
+                    }
+                }
+
                 $mov = substr(preg_replace('/[^A-Za-z0-9→\-+xO# ]/', '', (string) ($_POST['movimiento'] ?? '')), 0, 16);
                 $mate = ((int) ($_POST['mate'] ?? 0)) === 1;
                 $sala['ajedrez']['movimientos'] = (int) ($sala['ajedrez']['movimientos'] ?? 0) + 1;
                 if ($mov !== '') {
                     $sala['ajedrez']['ultimo_mov'] = $mov;
-                    $sala['historial'][] = $apodo . ' jugó ' . $mov . ' en Ajedrez';
+                    $autorMov = $esIaMove ? 'IA' : $apodo;
+                    $sala['historial'][] = $autorMov . ' jugó ' . $mov . ' en Ajedrez';
                 }
-                if ($mate) {
+                $sala['ajedrez']['turno'] = $turnoAj === 'W' ? 'B' : 'W';
+                if ($mate && !$esIaMove) {
                     registrarPuntoSemanal($uid, $apodo, 3, 1);
                 }
             } elseif ($accion === 'guardar_apuesta') {
@@ -1507,41 +1686,41 @@ $climaClase = $climaInfo['clase'];
       --rose: #fb7185;
       --danger: #ef4444;
       --acento-tema: #38bdf8;
-      --glow-tema: rgba(56, 189, 248, 0.20);
-      --cielo-grad: radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.20), transparent 45%),
-                    radial-gradient(circle at 84% 18%, rgba(168, 85, 247, 0.16), transparent 45%),
+      --glow-tema: rgba(56, 189, 248, 0.22);
+      --cielo-grad: radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.22), transparent 45%),
+                    radial-gradient(circle at 84% 18%, rgba(168, 85, 247, 0.18), transparent 45%),
                     linear-gradient(160deg, #090f1d 0%, #10192e 55%, #0a1120 100%);
     }
 
     body.clima-manana {
       --acento-tema: #fbbf24;
-      --glow-tema: rgba(251, 191, 36, 0.22);
-      --cielo-grad: radial-gradient(circle at 20% 14%, rgba(251, 191, 36, 0.25), transparent 46%),
-                    radial-gradient(circle at 82% 20%, rgba(56, 189, 248, 0.18), transparent 46%),
+      --glow-tema: rgba(251, 191, 36, 0.24);
+      --cielo-grad: radial-gradient(circle at 20% 14%, rgba(251, 191, 36, 0.26), transparent 46%),
+                    radial-gradient(circle at 82% 20%, rgba(56, 189, 248, 0.20), transparent 46%),
                     linear-gradient(160deg, #0d1628 0%, #162238 55%, #0c1424 100%);
     }
     body.clima-tarde {
       --acento-tema: #fb923c;
-      --glow-tema: rgba(251, 146, 60, 0.22);
-      --cielo-grad: radial-gradient(circle at 22% 14%, rgba(251, 146, 60, 0.24), transparent 46%),
-                    radial-gradient(circle at 80% 18%, rgba(244, 114, 182, 0.16), transparent 46%),
+      --glow-tema: rgba(251, 146, 60, 0.24);
+      --cielo-grad: radial-gradient(circle at 22% 14%, rgba(251, 146, 60, 0.25), transparent 46%),
+                    radial-gradient(circle at 80% 18%, rgba(244, 114, 182, 0.18), transparent 46%),
                     linear-gradient(160deg, #111326 0%, #1b1f38 55%, #0e1222 100%);
     }
     body.clima-noche {
       --acento-tema: #818cf8;
-      --glow-tema: rgba(129, 140, 248, 0.22);
-      --cielo-grad: radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.24), transparent 46%),
-                    radial-gradient(circle at 84% 18%, rgba(45, 212, 191, 0.14), transparent 46%),
+      --glow-tema: rgba(129, 140, 248, 0.24);
+      --cielo-grad: radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.25), transparent 46%),
+                    radial-gradient(circle at 84% 18%, rgba(45, 212, 191, 0.16), transparent 46%),
                     linear-gradient(160deg, #070b16 0%, #0e1629 55%, #070c18 100%);
     }
 
-    body.tema-triqui { --acento-tema: #38bdf8; --glow-tema: rgba(56, 189, 248, 0.22); }
-    body.tema-ahorcado { --acento-tema: #f59e0b; --glow-tema: rgba(245, 158, 11, 0.22); }
-    body.tema-ppt { --acento-tema: #a855f7; --glow-tema: rgba(168, 85, 247, 0.22); }
-    body.tema-dados { --acento-tema: #22c55e; --glow-tema: rgba(34, 197, 94, 0.22); }
-    body.tema-sopa { --acento-tema: #ec4899; --glow-tema: rgba(236, 72, 153, 0.22); }
-    body.tema-bloques { --acento-tema: #facc15; --glow-tema: rgba(250, 204, 21, 0.22); }
-    body.tema-ajedrez { --acento-tema: #2dd4bf; --glow-tema: rgba(45, 212, 191, 0.22); }
+    body.tema-triqui { --acento-tema: #38bdf8; --glow-tema: rgba(56, 189, 248, 0.24); }
+    body.tema-ahorcado { --acento-tema: #f59e0b; --glow-tema: rgba(245, 158, 11, 0.24); }
+    body.tema-ppt { --acento-tema: #a855f7; --glow-tema: rgba(168, 85, 247, 0.24); }
+    body.tema-dados { --acento-tema: #22c55e; --glow-tema: rgba(34, 197, 94, 0.24); }
+    body.tema-sopa { --acento-tema: #ec4899; --glow-tema: rgba(236, 72, 153, 0.24); }
+    body.tema-bloques { --acento-tema: #facc15; --glow-tema: rgba(250, 204, 21, 0.24); }
+    body.tema-ajedrez { --acento-tema: #2dd4bf; --glow-tema: rgba(45, 212, 191, 0.24); }
 
     body.alto-contraste {
       --bg: #050811;
@@ -1556,11 +1735,12 @@ $climaClase = $climaInfo['clase'];
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; min-height: 100%; }
     body {
-      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       background: var(--cielo-grad);
       background-attachment: fixed;
       color: var(--txt);
-      line-height: 1.45;
+      line-height: 1.5;
+      letter-spacing: 0.005em;
       overflow-x: hidden;
     }
 
@@ -1575,7 +1755,7 @@ $climaClase = $climaInfo['clase'];
     .destello-tormenta {
       z-index: 2;
       opacity: 0;
-      background: radial-gradient(circle at 50% 20%, rgba(224, 242, 254, 0.35), transparent 65%);
+      background: radial-gradient(circle at 50% 20%, rgba(224, 242, 254, 0.36), transparent 65%);
     }
     body.efecto-tormenta .destello-tormenta {
       animation: relampagoSuave 9s infinite;
@@ -1593,8 +1773,8 @@ $climaClase = $climaInfo['clase'];
       width: 2px;
       height: 18px;
       border-radius: 999px;
-      background: linear-gradient(to bottom, transparent, rgba(125, 211, 252, 0.65));
-      opacity: 0.72;
+      background: linear-gradient(to bottom, transparent, rgba(125, 211, 252, 0.72));
+      opacity: 0.74;
       animation: caerLluvia var(--dur, 1.1s) linear var(--delay, 0s) infinite;
     }
     @keyframes caerLluvia {
@@ -1604,117 +1784,119 @@ $climaClase = $climaInfo['clase'];
 
     body.efecto-nieve .copo-nieve {
       border-radius: 50%;
-      background: rgba(241, 245, 249, 0.85);
-      box-shadow: 0 0 6px rgba(255, 255, 255, 0.45);
-      opacity: 0.82;
+      background: rgba(241, 245, 249, 0.88);
+      box-shadow: 0 0 7px rgba(255, 255, 255, 0.48);
+      opacity: 0.84;
       animation: caerNieve var(--dur, 7s) ease-in-out var(--delay, 0s) infinite;
     }
     @keyframes caerNieve {
       0% { transform: translate3d(0, -24px, 0) rotate(0deg); }
-      50% { transform: translate3d(18px, 52vh, 0) rotate(180deg); }
-      100% { transform: translate3d(-12px, 106vh, 0) rotate(360deg); }
+      50% { transform: translate3d(20px, 52vh, 0) rotate(180deg); }
+      100% { transform: translate3d(-14px, 106vh, 0) rotate(360deg); }
     }
 
     body.efecto-flores .flor-petalo {
-      width: 20px;
-      height: 20px;
-      opacity: 0.85;
+      width: 21px;
+      height: 21px;
+      opacity: 0.88;
       animation: caerFlor var(--dur, 9s) ease-in-out var(--delay, 0s) infinite;
     }
     @keyframes caerFlor {
       0% { transform: translate3d(0, -26px, 0) rotate(0deg); }
-      50% { transform: translate3d(24px, 50vh, 0) rotate(160deg); }
-      100% { transform: translate3d(-20px, 106vh, 0) rotate(320deg); }
+      50% { transform: translate3d(26px, 50vh, 0) rotate(160deg); }
+      100% { transform: translate3d(-22px, 106vh, 0) rotate(320deg); }
     }
 
     .bicho-item {
       position: absolute;
       will-change: transform;
-      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+      filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.38));
     }
-    .bicho-capa-cerca { opacity: 0.90; }
-    .bicho-capa-media { opacity: 0.72; }
-    .bicho-capa-fondo { opacity: 0.50; }
+    .bicho-capa-cerca { opacity: 0.92; }
+    .bicho-capa-media { opacity: 0.76; }
+    .bicho-capa-fondo { opacity: 0.56; }
 
-    .bicho-mosquita-1 { width: 22px; height: 19px; left: 8%; top: 18%; animation: vueloMosquitaA 11s ease-in-out infinite; }
-    .bicho-mosquita-2 { width: 20px; height: 17px; left: 76%; top: 24%; animation: vueloMosquitaB 13s ease-in-out -3s infinite; }
-    .bicho-mosquita-3 { width: 18px; height: 15px; left: 42%; top: 14%; animation: vueloMosquitaA 15s ease-in-out -6s infinite; }
-    .bicho-mosquita-4 { width: 21px; height: 18px; left: 88%; top: 62%; animation: vueloMosquitaB 12s ease-in-out -2s infinite; }
+    .bicho-mosquita-1 { width: 23px; height: 20px; left: 8%; top: 18%; animation: vueloMosquitaA 10s ease-in-out infinite; }
+    .bicho-mosquita-2 { width: 21px; height: 18px; left: 76%; top: 24%; animation: vueloMosquitaB 12s ease-in-out -3s infinite; }
+    .bicho-mosquita-3 { width: 19px; height: 16px; left: 42%; top: 14%; animation: vueloMosquitaA 14s ease-in-out -6s infinite; }
+    .bicho-mosquita-4 { width: 22px; height: 19px; left: 88%; top: 62%; animation: vueloMosquitaB 11s ease-in-out -2s infinite; }
+    .bicho-mosquita-5 { width: 20px; height: 17px; left: 22%; top: 52%; animation: vueloMosquitaA 13s ease-in-out -5s infinite; }
 
-    .bicho-luciernaga-1 { width: 24px; height: 20px; left: 16%; top: 72%; animation: vueloLuciernagaA 14s ease-in-out infinite, brilloLuciernaga 2.6s ease-in-out infinite; }
-    .bicho-luciernaga-2 { width: 22px; height: 19px; left: 64%; top: 78%; animation: vueloLuciernagaB 16s ease-in-out -4s infinite, brilloLuciernaga 3.2s ease-in-out -1s infinite; }
-    .bicho-luciernaga-3 { width: 23px; height: 20px; left: 84%; top: 38%; animation: vueloLuciernagaA 13s ease-in-out -7s infinite, brilloLuciernaga 2.9s ease-in-out -0.6s infinite; }
+    .bicho-luciernaga-1 { width: 25px; height: 21px; left: 16%; top: 72%; animation: vueloLuciernagaA 13s ease-in-out infinite, brilloLuciernaga 2.4s ease-in-out infinite; }
+    .bicho-luciernaga-2 { width: 23px; height: 20px; left: 64%; top: 78%; animation: vueloLuciernagaB 15s ease-in-out -4s infinite, brilloLuciernaga 3.0s ease-in-out -1s infinite; }
+    .bicho-luciernaga-3 { width: 24px; height: 21px; left: 84%; top: 38%; animation: vueloLuciernagaA 12s ease-in-out -7s infinite, brilloLuciernaga 2.7s ease-in-out -0.6s infinite; }
+    .bicho-luciernaga-4 { width: 22px; height: 19px; left: 48%; top: 44%; animation: vueloLuciernagaB 14s ease-in-out -3s infinite, brilloLuciernaga 2.5s ease-in-out -1.5s infinite; }
 
-    .bicho-mariposa-1 { width: 28px; height: 23px; left: 12%; top: 34%; animation: vueloMariposaA 17s ease-in-out infinite; }
-    .bicho-mariposa-2 { width: 24px; height: 20px; left: 72%; top: 16%; animation: vueloMariposaB 19s ease-in-out -5s infinite; }
-    .bicho-mariposa-3 { width: 26px; height: 21px; left: 54%; top: 66%; animation: vueloMariposaA 21s ease-in-out -9s infinite; }
-    .bicho-mariposa-4 { width: 27px; height: 22px; left: 28%; top: 84%; animation: vueloMariposaB 16s ease-in-out -2s infinite; }
+    .bicho-mariposa-1 { width: 29px; height: 24px; left: 12%; top: 34%; animation: vueloMariposaA 16s ease-in-out infinite; }
+    .bicho-mariposa-2 { width: 25px; height: 21px; left: 72%; top: 16%; animation: vueloMariposaB 18s ease-in-out -5s infinite; }
+    .bicho-mariposa-3 { width: 27px; height: 22px; left: 54%; top: 66%; animation: vueloMariposaA 20s ease-in-out -9s infinite; }
+    .bicho-mariposa-4 { width: 28px; height: 23px; left: 28%; top: 84%; animation: vueloMariposaB 15s ease-in-out -2s infinite; }
 
-    .bicho-libelula-1 { width: 32px; height: 20px; left: 24%; top: 22%; animation: vueloLibelulaA 15s linear infinite; }
-    .bicho-libelula-2 { width: 28px; height: 18px; left: 68%; top: 48%; animation: vueloLibelulaB 18s linear -6s infinite; }
-    .bicho-libelula-3 { width: 30px; height: 19px; left: 46%; top: 88%; animation: vueloLibelulaA 20s linear -11s infinite; }
+    .bicho-libelula-1 { width: 33px; height: 21px; left: 24%; top: 22%; animation: vueloLibelulaA 14s linear infinite; }
+    .bicho-libelula-2 { width: 29px; height: 19px; left: 68%; top: 48%; animation: vueloLibelulaB 17s linear -6s infinite; }
+    .bicho-libelula-3 { width: 31px; height: 20px; left: 46%; top: 88%; animation: vueloLibelulaA 19s linear -11s infinite; }
 
-    .bicho-escarabajo-1 { width: 26px; height: 17px; left: 6%; top: 88%; animation: andarEscarabajoA 22s linear infinite; }
-    .bicho-escarabajo-2 { width: 24px; height: 16px; left: 58%; top: 92%; animation: andarEscarabajoB 25s linear -8s infinite; }
-    .bicho-escarabajo-3 { width: 22px; height: 15px; left: 34%; top: 94%; animation: andarEscarabajoA 27s linear -14s infinite; }
-    .bicho-escarabajo-4 { width: 25px; height: 16px; left: 82%; top: 91%; animation: andarEscarabajoB 24s linear -4s infinite; }
+    .bicho-escarabajo-1 { width: 27px; height: 18px; left: 6%; top: 88%; animation: andarEscarabajoA 20s linear infinite; }
+    .bicho-escarabajo-2 { width: 25px; height: 17px; left: 58%; top: 92%; animation: andarEscarabajoB 23s linear -8s infinite; }
+    .bicho-escarabajo-3 { width: 23px; height: 16px; left: 34%; top: 94%; animation: andarEscarabajoA 25s linear -14s infinite; }
+    .bicho-escarabajo-4 { width: 26px; height: 17px; left: 82%; top: 91%; animation: andarEscarabajoB 22s linear -4s infinite; }
 
     @keyframes vueloMosquitaA {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-      25% { transform: translate3d(42px, -24px, 0) rotate(8deg); }
-      50% { transform: translate3d(16px, -44px, 0) rotate(-6deg); }
-      75% { transform: translate3d(-28px, -14px, 0) rotate(5deg); }
+      25% { transform: translate3d(46px, -26px, 0) rotate(9deg); }
+      50% { transform: translate3d(18px, -48px, 0) rotate(-7deg); }
+      75% { transform: translate3d(-32px, -16px, 0) rotate(6deg); }
     }
     @keyframes vueloMosquitaB {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-      25% { transform: translate3d(-38px, 22px, 0) rotate(-7deg); }
-      50% { transform: translate3d(-14px, -28px, 0) rotate(9deg); }
-      75% { transform: translate3d(26px, 12px, 0) rotate(-4deg); }
+      25% { transform: translate3d(-42px, 24px, 0) rotate(-8deg); }
+      50% { transform: translate3d(-16px, -30px, 0) rotate(10deg); }
+      75% { transform: translate3d(28px, 14px, 0) rotate(-5deg); }
     }
     @keyframes vueloLuciernagaA {
       0%, 100% { transform: translate3d(0, 0, 0); }
-      33% { transform: translate3d(48px, -34px, 0); }
-      66% { transform: translate3d(-24px, -52px, 0); }
+      33% { transform: translate3d(52px, -36px, 0); }
+      66% { transform: translate3d(-26px, -56px, 0); }
     }
     @keyframes vueloLuciernagaB {
       0%, 100% { transform: translate3d(0, 0, 0); }
-      33% { transform: translate3d(-44px, -26px, 0); }
-      66% { transform: translate3d(28px, -44px, 0); }
+      33% { transform: translate3d(-48px, -28px, 0); }
+      66% { transform: translate3d(32px, -48px, 0); }
     }
     @keyframes brilloLuciernaga {
-      0%, 100% { filter: drop-shadow(0 0 4px rgba(163, 230, 53, 0.35)); }
-      50% { filter: drop-shadow(0 0 14px rgba(190, 242, 100, 0.95)); }
+      0%, 100% { filter: drop-shadow(0 0 5px rgba(163, 230, 53, 0.38)); }
+      50% { filter: drop-shadow(0 0 16px rgba(190, 242, 100, 0.98)); }
     }
     @keyframes vueloMariposaA {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
-      25% { transform: translate3d(56px, -28px, 0) rotate(6deg); }
-      50% { transform: translate3d(96px, 8px, 0) rotate(-5deg); }
-      75% { transform: translate3d(38px, 32px, 0) rotate(4deg); }
+      25% { transform: translate3d(62px, -30px, 0) rotate(7deg); }
+      50% { transform: translate3d(104px, 10px, 0) rotate(-6deg); }
+      75% { transform: translate3d(42px, 34px, 0) rotate(5deg); }
     }
     @keyframes vueloMariposaB {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(4deg); }
-      25% { transform: translate3d(-52px, -22px, 0) rotate(-6deg); }
-      50% { transform: translate3d(-88px, 14px, 0) rotate(5deg); }
-      75% { transform: translate3d(-34px, 28px, 0) rotate(-4deg); }
+      25% { transform: translate3d(-56px, -24px, 0) rotate(-7deg); }
+      50% { transform: translate3d(-94px, 16px, 0) rotate(6deg); }
+      75% { transform: translate3d(-38px, 30px, 0) rotate(-5deg); }
     }
     @keyframes vueloLibelulaA {
       0%, 100% { transform: translate3d(0, 0, 0); }
-      50% { transform: translate3d(110px, -26px, 0); }
+      50% { transform: translate3d(120px, -28px, 0); }
     }
     @keyframes vueloLibelulaB {
       0%, 100% { transform: translate3d(0, 0, 0); }
-      50% { transform: translate3d(-115px, -22px, 0); }
+      50% { transform: translate3d(-125px, -24px, 0); }
     }
     @keyframes andarEscarabajoA {
       0%, 100% { transform: translate3d(0, 0, 0) scaleX(1); }
-      49% { transform: translate3d(95px, -4px, 0) scaleX(1); }
-      50% { transform: translate3d(95px, -4px, 0) scaleX(-1); }
+      49% { transform: translate3d(105px, -4px, 0) scaleX(1); }
+      50% { transform: translate3d(105px, -4px, 0) scaleX(-1); }
       99% { transform: translate3d(0, 0, 0) scaleX(-1); }
     }
     @keyframes andarEscarabajoB {
       0%, 100% { transform: translate3d(0, 0, 0) scaleX(-1); }
-      49% { transform: translate3d(-90px, -3px, 0) scaleX(-1); }
-      50% { transform: translate3d(-90px, -3px, 0) scaleX(1); }
+      49% { transform: translate3d(-100px, -3px, 0) scaleX(-1); }
+      50% { transform: translate3d(-100px, -3px, 0) scaleX(1); }
       99% { transform: translate3d(0, 0, 0) scaleX(1); }
     }
 
@@ -1723,7 +1905,7 @@ $climaClase = $climaInfo['clase'];
     body.ambiente-suave .copo-nieve,
     body.ambiente-suave .flor-petalo {
       animation-duration: 28s !important;
-      opacity: 0.42;
+      opacity: 0.44;
     }
     body.ambiente-off .bichos-capa,
     body.ambiente-off .clima-capa,
@@ -1739,21 +1921,21 @@ $climaClase = $climaInfo['clase'];
     .wrap { position: relative; z-index: 3; max-width: 1120px; margin: 0 auto; padding: 18px 16px 48px; }
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-      background: linear-gradient(135deg, rgba(18, 28, 49, 0.92), rgba(12, 20, 38, 0.88));
-      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: linear-gradient(135deg, rgba(18, 28, 49, 0.94), rgba(12, 20, 38, 0.90));
+      border: 1px solid rgba(148, 163, 184, 0.30);
       border-radius: 20px; padding: 12px 16px; margin-bottom: 16px; backdrop-filter: blur(12px);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.30);
     }
     .brand-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .brand-emblem {
       display: inline-flex; align-items: center; justify-content: center;
       width: 34px; height: 34px; border-radius: 11px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(236, 72, 153, 0.18));
-      border: 1px solid rgba(125, 211, 252, 0.42);
-      box-shadow: 0 0 16px rgba(56, 189, 248, 0.22);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(236, 72, 153, 0.20));
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
     }
     .brand-title {
-      font-weight: 900; font-size: 1.08rem; letter-spacing: -0.01em;
+      font-weight: 800; font-size: 1.1rem; letter-spacing: -0.015em;
       background: linear-gradient(90deg, #f8fafc 0%, #7dd3fc 55%, #f9a8d4 100%);
       -webkit-background-clip: text; background-clip: text; color: transparent;
     }
@@ -1780,19 +1962,19 @@ $climaClase = $climaInfo['clase'];
 
     .card {
       position: relative;
-      background: linear-gradient(165deg, rgba(22, 34, 60, 0.94), rgba(13, 21, 39, 0.96));
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: linear-gradient(165deg, rgba(22, 34, 60, 0.95), rgba(13, 21, 39, 0.97));
+      border: 1px solid rgba(148, 163, 184, 0.26);
       border-top: 2px solid var(--acento-tema);
       border-radius: 22px; padding: 18px; margin-bottom: 14px; backdrop-filter: blur(12px);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32), 0 0 28px var(--glow-tema);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34), 0 0 30px var(--glow-tema);
       transition: border-color 0.2s ease, box-shadow 0.25s ease;
     }
     .card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    h1, h2 { margin: 0; font-weight: 800; }
-    h1 { font-size: 1.44rem; letter-spacing: -0.01em; }
-    h2 { font-size: 1.12rem; }
-    .muted { color: var(--muted); font-size: 0.88rem; }
+    h1, h2 { margin: 0; font-weight: 700; }
+    h1 { font-size: 1.42rem; letter-spacing: -0.02em; }
+    h2 { font-size: 1.12rem; letter-spacing: -0.01em; }
+    .muted { color: var(--muted); font-size: 0.89rem; }
 
     .subpanel {
       background: linear-gradient(155deg, var(--surface-sub), rgba(11, 20, 38, 0.95));
@@ -1824,7 +2006,7 @@ $climaClase = $climaInfo['clase'];
       border-radius: 13px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       font-size: 0.88rem;
-      font-weight: 800;
+      font-weight: 700;
       text-decoration: none;
       cursor: pointer;
       color: #ffffff;
@@ -1853,28 +2035,28 @@ $climaClase = $climaInfo['clase'];
     }
 
     .directorio-box {
-      background: linear-gradient(155deg, rgba(16, 185, 129, 0.13), rgba(15, 23, 42, 0.94));
-      border: 1px solid rgba(16, 185, 129, 0.38);
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.95));
+      border: 1px solid rgba(16, 185, 129, 0.40);
       border-radius: 18px;
       padding: 15px;
       margin-top: 12px;
     }
     .dir-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
     .dir-card {
-      background: rgba(10, 18, 34, 0.90);
-      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(10, 18, 34, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 14px;
       padding: 11px 13px;
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    .dir-nombre { font-weight: 850; font-size: 0.98rem; color: #f8fafc; }
+    .dir-nombre { font-weight: 800; font-size: 0.98rem; color: #f8fafc; }
     .dir-cat {
       display: inline-block;
       align-self: flex-start;
       font-size: 0.72rem;
-      font-weight: 800;
+      font-weight: 700;
       padding: 2px 8px;
       border-radius: 999px;
       background: rgba(16, 185, 129, 0.18);
@@ -1884,8 +2066,8 @@ $climaClase = $climaInfo['clase'];
     .dir-dato { font-size: 0.82rem; color: var(--muted); }
 
     .promo-box {
-      background: linear-gradient(145deg, rgba(245, 158, 11, 0.14), rgba(168, 85, 247, 0.09), rgba(15, 23, 42, 0.95));
-      border: 1px solid rgba(245, 158, 11, 0.42);
+      background: linear-gradient(145deg, rgba(245, 158, 11, 0.15), rgba(168, 85, 247, 0.10), rgba(15, 23, 42, 0.96));
+      border: 1px solid rgba(245, 158, 11, 0.44);
       border-radius: 18px;
       padding: 15px;
       margin-top: 12px;
@@ -1894,15 +2076,15 @@ $climaClase = $climaInfo['clase'];
       gap: 12px;
     }
     .promo-item {
-      background: rgba(9, 16, 32, 0.85);
-      border: 1px solid rgba(245, 158, 11, 0.28);
+      background: rgba(9, 16, 32, 0.88);
+      border: 1px solid rgba(245, 158, 11, 0.30);
       border-radius: 15px;
       padding: 13px;
     }
     .ad-tag {
       display: inline-block;
       font-size: 0.72rem;
-      font-weight: 800;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: #fde68a;
@@ -1987,8 +2169,8 @@ $climaClase = $climaInfo['clase'];
     .juegos-pizarra { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 520px) { .juegos-pizarra { grid-template-columns: 1fr; } }
     .juego-chip-card {
-      background: linear-gradient(155deg, rgba(24, 38, 70, 0.92), rgba(12, 20, 38, 0.96));
-      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: linear-gradient(155deg, rgba(24, 38, 70, 0.94), rgba(12, 20, 38, 0.97));
+      border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 15px;
       padding: 11px 13px;
       display: flex;
@@ -2002,7 +2184,7 @@ $climaClase = $climaInfo['clase'];
     .juego-chip-card.c-sopa { border-left: 4px solid #ec4899; }
     .juego-chip-card.c-bloques { border-left: 4px solid #facc15; }
     .juego-chip-card.c-ajedrez { border-left: 4px solid #2dd4bf; }
-    .sello-ritmo { font-size: 0.72rem; color: #bae6fd; font-weight: 700; }
+    .sello-ritmo { font-size: 0.73rem; color: #bae6fd; font-weight: 700; }
 
     .scoreboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
     .score-box {
@@ -2016,7 +2198,7 @@ $climaClase = $climaInfo['clase'];
     .score-box.j2 { border-color: rgba(251, 113, 133, 0.48); }
     .score-box.emp { border-color: rgba(168, 85, 247, 0.40); }
     .score-box .lbl { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
-    .score-box .val { font-size: 1.48rem; font-weight: 900; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .score-box .val { font-size: 1.48rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
     .aviso-turno {
       background: linear-gradient(90deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.12));
@@ -2033,7 +2215,7 @@ $climaClase = $climaInfo['clase'];
       color: #dcfce7;
       padding: 11px 14px;
       border-radius: 14px;
-      font-weight: 800;
+      font-weight: 700;
       margin-bottom: 12px;
     }
 
@@ -2058,7 +2240,7 @@ $climaClase = $climaInfo['clase'];
       align-items: center;
     }
     .reloj-bando.corriendo { border-color: var(--cyan); }
-    .reloj-tiempo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.15rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .reloj-tiempo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
     .triqui-grid {
       display: grid;
@@ -2076,7 +2258,7 @@ $climaClase = $climaInfo['clase'];
       background: linear-gradient(155deg, rgba(16, 29, 56, 0.96), rgba(9, 17, 34, 0.98));
       color: var(--txt);
       font-size: clamp(2.2rem, 6vw, 3.2rem);
-      font-weight: 900;
+      font-weight: 800;
       line-height: 1;
       display: inline-flex;
       align-items: center;
@@ -2225,31 +2407,31 @@ $climaClase = $climaInfo['clase'];
       border: 1px solid rgba(148, 163, 184, 0.25);
       background: rgba(20, 32, 58, 0.95);
       color: #f8fafc;
-      font-weight: 900;
+      font-weight: 800;
       font-size: clamp(0.66rem, 1.9vw, 0.86rem);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       padding: 0;
-      transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+      transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
     }
     .sopa-celda:hover:not(:disabled) { border-color: #f472b6; transform: scale(1.05); }
-    .sopa-celda.seleccionada { background: rgba(236, 72, 153, 0.36); border-color: #f472b6; color: #fce7f3; }
-    .sopa-celda.encontrada { background: rgba(34, 197, 94, 0.26); border-color: #4ade80; color: #dcfce7; }
+    .sopa-celda.seleccionada { background: rgba(236, 72, 153, 0.38); border-color: #f472b6; color: #fce7f3; }
+    .sopa-celda.encontrada { background: rgba(34, 197, 94, 0.28); border-color: #4ade80; color: #dcfce7; }
     .sopa-celda:disabled { opacity: 0.55; cursor: not-allowed; }
     .sopa-palabras-lista { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
     .sopa-tag {
       padding: 5px 10px;
       border-radius: 999px;
       font-size: 0.78rem;
-      font-weight: 800;
+      font-weight: 700;
       border: 1px solid rgba(236, 72, 153, 0.35);
       background: rgba(30, 41, 59, 0.85);
       color: #f8fafc;
     }
     .sopa-tag.tachada {
-      background: rgba(34, 197, 94, 0.22);
+      background: rgba(34, 197, 94, 0.24);
       border-color: #4ade80;
       color: #86efac;
       text-decoration: line-through;
@@ -2311,6 +2493,7 @@ $climaClase = $climaInfo['clase'];
     .casilla-aj.seleccionada { outline: 3px solid #facc15; outline-offset: -3px; filter: brightness(1.15); }
     .casilla-aj.destino-valido { box-shadow: inset 0 0 0 3px #22c55e; }
     .casilla-aj.ultimo-mov { background-color: rgba(250, 204, 21, 0.24); }
+    .casilla-aj.bloqueada-turno { cursor: not-allowed; opacity: 0.78; }
 
     .apuesta-placa {
       background: rgba(245, 158, 11, 0.12);
@@ -2350,7 +2533,7 @@ $climaClase = $climaInfo['clase'];
       border-left-color: #fb923c;
       background: linear-gradient(135deg, rgba(124, 58, 18, 0.52), rgba(20, 30, 52, 0.96));
     }
-    .rank-jugador { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: #f8fafc; }
+    .rank-jugador { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: #f8fafc; }
     .rank-simbolo {
       display: inline-flex;
       align-items: center;
@@ -2371,7 +2554,7 @@ $climaClase = $climaInfo['clase'];
       padding: 3px 9px;
       border-radius: 999px;
       font-size: 0.8rem;
-      font-weight: 900;
+      font-weight: 800;
     }
 
     .hist-item {
@@ -2387,10 +2570,10 @@ $climaClase = $climaInfo['clase'];
       gap: 10px;
     }
     .hist-texto { display: inline-flex; align-items: center; gap: 8px; color: #f1f5f9; }
-    .hist-viñeta { color: #38bdf8; font-weight: 900; font-size: 0.9rem; }
+    .hist-viñeta { color: #38bdf8; font-weight: 800; font-size: 0.9rem; }
     .badge-juego {
       font-size: 0.7rem;
-      font-weight: 800;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.03em;
       padding: 3px 9px;
@@ -2433,7 +2616,7 @@ $climaClase = $climaInfo['clase'];
 <div class="destello-tormenta" aria-hidden="true"></div>
 
 <div class="clima-capa" aria-hidden="true">
-  <?php for ($g = 0; $g < 24; $g++): ?>
+  <?php for ($g = 0; $g < 26; $g++): ?>
     <?php
     $leftG = ($g * 4 + 1) % 98;
     $durG = number_format(0.85 + (($g * 17) % 65) / 100, 2, '.', '');
@@ -2442,7 +2625,7 @@ $climaClase = $climaInfo['clase'];
     <span class="gota" style="left:<?= $leftG ?>%;--dur:<?= $durG ?>s;--delay:-<?= $delayG ?>s;"></span>
   <?php endfor; ?>
 
-  <?php for ($n = 0; $n < 18; $n++): ?>
+  <?php for ($n = 0; $n < 20; $n++): ?>
     <?php
     $leftN = ($n * 5 + 2) % 97;
     $durN = number_format(5.5 + (($n * 19) % 55) / 10, 1, '.', '');
@@ -2454,8 +2637,8 @@ $climaClase = $climaInfo['clase'];
 
   <?php
   $coloresFlores = ['#f472b6', '#fbbf24', '#c084fc', '#38bdf8', '#fb7185', '#4ade80'];
-  for ($f = 0; $f < 14; $f++):
-      $leftF = ($f * 7 + 3) % 95;
+  for ($f = 0; $f < 16; $f++):
+      $leftF = ($f * 6 + 3) % 95;
       $durF = 7.5 + (($f * 13) % 60) / 10;
       $delayF = (($f * 19) % 80) / 10;
       $colorF = $coloresFlores[$f % count($coloresFlores)];
@@ -2473,50 +2656,62 @@ $climaClase = $climaInfo['clase'];
 
 <div class="bichos-capa" aria-hidden="true">
   <svg class="bicho-item bicho-capa-cerca bicho-mosquita-1" viewBox="0 0 28 24" fill="none">
-    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(224,242,254,0.46)" />
-    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(224,242,254,0.46)" />
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(224,242,254,0.48)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(224,242,254,0.48)" />
     <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#facc15" />
     <circle cx="8.5" cy="13.5" r="2.6" fill="#1e293b" />
     <circle cx="7.6" cy="12.8" r="0.8" fill="#ffffff" />
     <path d="M12 18L10 22M15 18L17 22M7 15L4 18" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round" />
   </svg>
   <svg class="bicho-item bicho-capa-media bicho-mosquita-2" viewBox="0 0 28 24" fill="none">
-    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(186,230,253,0.42)" />
-    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(186,230,253,0.42)" />
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(186,230,253,0.44)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(186,230,253,0.44)" />
     <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#38bdf8" />
     <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
     <path d="M12 18L10 22M15 18L17 22" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round" />
   </svg>
   <svg class="bicho-item bicho-capa-fondo bicho-mosquita-3" viewBox="0 0 28 24" fill="none">
-    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(251,207,232,0.42)" />
-    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(251,207,232,0.42)" />
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(251,207,232,0.44)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(251,207,232,0.44)" />
     <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#f472b6" />
     <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
   </svg>
   <svg class="bicho-item bicho-capa-media bicho-mosquita-4" viewBox="0 0 28 24" fill="none">
-    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(254,240,138,0.42)" />
-    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(254,240,138,0.42)" />
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(254,240,138,0.44)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(254,240,138,0.44)" />
     <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#fb923c" />
     <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
   </svg>
+  <svg class="bicho-item bicho-capa-cerca bicho-mosquita-5" viewBox="0 0 28 24" fill="none">
+    <ellipse cx="10" cy="7" rx="5.5" ry="3" transform="rotate(-22 10 7)" fill="rgba(167,243,208,0.44)" />
+    <ellipse cx="16" cy="7" rx="5.5" ry="3" transform="rotate(22 16 7)" fill="rgba(167,243,208,0.44)" />
+    <ellipse cx="14" cy="14" rx="6.5" ry="4.2" fill="#2dd4bf" />
+    <circle cx="8.5" cy="13.5" r="2.5" fill="#0f172a" />
+  </svg>
   <svg class="bicho-item bicho-capa-cerca bicho-luciernaga-1" viewBox="0 0 28 24" fill="none">
-    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(236,252,203,0.42)" />
-    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(236,252,203,0.42)" />
+    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(236,252,203,0.44)" />
+    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(236,252,203,0.44)" />
     <ellipse cx="13" cy="14" rx="6" ry="4" fill="#334155" />
     <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#a3e635" />
     <circle cx="8" cy="13.5" r="2.2" fill="#0f172a" />
   </svg>
   <svg class="bicho-item bicho-capa-media bicho-luciernaga-2" viewBox="0 0 28 24" fill="none">
-    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(254,249,195,0.42)" />
-    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(254,249,195,0.42)" />
+    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(254,249,195,0.44)" />
+    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(254,249,195,0.44)" />
     <ellipse cx="13" cy="14" rx="6" ry="4" fill="#334155" />
     <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#facc15" />
   </svg>
   <svg class="bicho-item bicho-capa-cerca bicho-luciernaga-3" viewBox="0 0 28 24" fill="none">
-    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(167,243,208,0.42)" />
-    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(167,243,208,0.42)" />
+    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(167,243,208,0.44)" />
+    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(167,243,208,0.44)" />
     <ellipse cx="13" cy="14" rx="6" ry="4" fill="#1e293b" />
     <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#34d399" />
+  </svg>
+  <svg class="bicho-item bicho-capa-media bicho-luciernaga-4" viewBox="0 0 28 24" fill="none">
+    <ellipse cx="10" cy="7" rx="5" ry="2.8" transform="rotate(-18 10 7)" fill="rgba(251,207,232,0.44)" />
+    <ellipse cx="16" cy="7" rx="5" ry="2.8" transform="rotate(18 16 7)" fill="rgba(251,207,232,0.44)" />
+    <ellipse cx="13" cy="14" rx="6" ry="4" fill="#1e293b" />
+    <ellipse cx="17.5" cy="14" rx="3.4" ry="3" fill="#f472b6" />
   </svg>
   <svg class="bicho-item bicho-capa-media bicho-mariposa-1" viewBox="0 0 32 26" fill="none">
     <path d="M16 13C11 4 3 5 5 12C6 16 12 15 16 13Z" fill="#c084fc" />
@@ -2686,14 +2881,14 @@ $climaClase = $climaInfo['clase'];
         <input type="hidden" name="uid" class="campo-uid" value="" />
         <input type="hidden" name="apodo" class="campo-apodo" value="" />
         <div class="row">
-          <label class="muted">Juego inicial:</label>
-          <select name="juego_inicial" class="input">
+          <label class="muted" for="juegoInicialSelect">Juego:</label>
+          <select id="juegoInicialSelect" name="juego_inicial" class="input" onchange="actualizarOpcionModoInicio()">
             <?php foreach (NOMBRES_JUEGO as $k => $n): ?>
               <option value="<?= htmlspecialchars($k, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($n, ENT_QUOTES, 'UTF-8') ?></option>
             <?php endforeach; ?>
           </select>
-          <label class="muted">Modo Triqui:</label>
-          <select name="modo_inicial" class="input">
+          <label class="muted" for="opcionModoSelect">Opción de modo:</label>
+          <select id="opcionModoSelect" name="modo_inicial" class="input">
             <?php foreach (NOMBRES_MODO as $mk => $mn): ?>
               <option value="<?= htmlspecialchars($mk, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($mn, ENT_QUOTES, 'UTF-8') ?></option>
             <?php endforeach; ?>
@@ -2721,12 +2916,13 @@ $climaClase = $climaInfo['clase'];
           <div class="dir-grid">
             <?php foreach ($promoExterna['directorio'] as $negocio): ?>
               <?php
-              $nomNeg = trim((string) ($negocio['nombre'] ?? ''));
+              if (!is_array($negocio)) continue;
+              $nomNeg = trim((string) ($negocio['nombre'] ?? $negocio['titulo'] ?? ''));
               if ($nomNeg === '') continue;
-              $catNeg = trim((string) ($negocio['categoria'] ?? 'Comercio'));
-              $dirNeg = trim((string) ($negocio['direccion'] ?? ''));
-              $telNeg = trim((string) ($negocio['telefono'] ?? ''));
-              $urlNeg = trim((string) ($negocio['enlace'] ?? ''));
+              $catNeg = trim((string) ($negocio['categoria'] ?? $negocio['rubro'] ?? 'Comercio'));
+              $dirNeg = trim((string) ($negocio['direccion'] ?? $negocio['ubicacion'] ?? ''));
+              $telNeg = trim((string) ($negocio['telefono'] ?? $negocio['contacto'] ?? ''));
+              $urlNeg = trim((string) ($negocio['enlace'] ?? $negocio['url'] ?? ''));
               $urlSegura = ($urlNeg !== '' && preg_match('#^https?://#i', $urlNeg)) ? $urlNeg : '';
               ?>
               <div class="dir-card">
@@ -2747,15 +2943,16 @@ $climaClase = $climaInfo['clase'];
         <div class="promo-box">
           <?php foreach ($promoExterna['promociones'] as $promo): ?>
             <?php
-            $insigniaP = trim((string) ($promo['insignia'] ?? 'Promoción'));
-            $tituloP = trim((string) ($promo['titulo'] ?? ''));
+            if (!is_array($promo)) continue;
+            $insigniaP = trim((string) ($promo['insignia'] ?? $promo['etiqueta'] ?? 'Promoción'));
+            $tituloP = trim((string) ($promo['titulo'] ?? $promo['nombre'] ?? ''));
             $subtituloP = trim((string) ($promo['subtitulo'] ?? ''));
-            $textoP = trim((string) ($promo['texto'] ?? ''));
-            $urlP = trim((string) ($promo['url'] ?? ''));
-            $ctaP = trim((string) ($promo['cta'] ?? ($promo['boton'] ?? 'Ver promoción')));
-            $imgP = trim((string) ($promo['imagen'] ?? ''));
+            $textoP = trim((string) ($promo['texto'] ?? $promo['descripcion'] ?? ''));
+            $urlP = trim((string) ($promo['url'] ?? $promo['enlace'] ?? ''));
+            $ctaP = trim((string) ($promo['cta'] ?? $promo['boton'] ?? 'Ver promoción'));
+            $imgP = trim((string) ($promo['imagen'] ?? $promo['img'] ?? ''));
             $imgsP = is_array($promo['imagenes'] ?? null) ? $promo['imagenes'] : [];
-            $vidP = trim((string) ($promo['video'] ?? ''));
+            $vidP = trim((string) ($promo['video'] ?? $promo['mp4'] ?? ''));
             if ($imgP !== '' && !in_array($imgP, $imgsP, true)) {
                 array_unshift($imgsP, $imgP);
             }
@@ -2830,7 +3027,7 @@ $climaClase = $climaInfo['clase'];
             <div class="subpanel">
               <div class="row" style="justify-content:space-between;">
                 <div class="row">
-                  <label class="muted">Modo:</label>
+                  <label class="muted">Opción de modo:</label>
                   <select id="selectModo" class="input" onchange="cambiarModo(this.value)">
                     <?php foreach (NOMBRES_MODO as $mk => $mn): ?>
                       <option value="<?= htmlspecialchars($mk, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($mn, ENT_QUOTES, 'UTF-8') ?></option>
@@ -2899,7 +3096,7 @@ $climaClase = $climaInfo['clase'];
           <div id="panelAhorcado" style="display:<?= $juegoActivo === 'ahorcado' ? 'block' : 'none' ?>;">
             <div class="subpanel">
               <div class="row" style="justify-content:space-between;">
-                <strong id="ahEstadoTexto">Ahorcado</strong>
+                <strong id="ahEstadoTexto">Ahorcado · Deducción en grupo</strong>
                 <div class="row">
                   <button type="button" class="btn btn-amber" onclick="ahorcadoAleatoria()">Palabra aleatoria</button>
                   <button type="button" class="btn btn-violet" onclick="ahorcadoIaInicia()">Reto de la IA</button>
@@ -2944,6 +3141,7 @@ $climaClase = $climaInfo['clase'];
             <div class="subpanel">
               <div class="row" style="justify-content:space-between;">
                 <div class="row">
+                  <span class="muted">Modalidad:</span>
                   <button type="button" id="btnPptModo1v1" class="btn btn-primary" onclick="pptSetModo('clasico')">1 vs 1</button>
                   <button type="button" id="btnPptModoIa" class="btn btn-sec" onclick="pptSetModo('ia')">Vs IA</button>
                 </div>
@@ -2982,6 +3180,7 @@ $climaClase = $climaInfo['clase'];
             <div class="subpanel">
               <div class="row" style="justify-content:space-between;">
                 <div class="row">
+                  <span class="muted">Modalidad:</span>
                   <button type="button" id="btnDadosModo1v1" class="btn btn-primary" onclick="dadosSetModo('clasico')">1 vs 1</button>
                   <button type="button" id="btnDadosModoIa" class="btn btn-sec" onclick="dadosSetModo('ia')">Vs IA</button>
                 </div>
@@ -3045,7 +3244,7 @@ $climaClase = $climaInfo['clase'];
                 </div>
                 <button type="button" class="btn btn-ok" onclick="sopaNuevaRonda()">Nueva ronda</button>
               </div>
-              <div id="sopaTurnoInfo" class="muted" style="margin-top:8px;">Tablero 14×14 · Selecciona las letras consecutivas de cada palabra (horizontal, vertical, diagonal o inversa).</div>
+              <div id="sopaTurnoInfo" class="muted" style="margin-top:8px;">Tablero 14×14 · Marca las letras de cada palabra y se tachará al instante.</div>
             </div>
 
             <div class="sopa-layout">
@@ -3064,7 +3263,7 @@ $climaClase = $climaInfo['clase'];
             <div class="subpanel">
               <div class="row" style="justify-content:space-between;">
                 <div>
-                  <strong>Cascada de Bloques</strong>
+                  <strong>Cascada de Bloques · Ritmo continuo</strong>
                   <div id="bloquesStats" class="muted">Puntos: 0 · Líneas: 0</div>
                 </div>
                 <div class="row">
@@ -3093,11 +3292,16 @@ $climaClase = $climaInfo['clase'];
           <div id="panelAjedrez" style="display:<?= $juegoActivo === 'ajedrez' ? 'block' : 'none' ?>;">
             <div class="subpanel">
               <div class="row" style="justify-content:space-between;">
-                <div>
-                  <strong id="ajedrezTurnoTxt">Turno de Blancas</strong>
-                  <div id="ajedrezEstadoTxt" class="muted">Selecciona una pieza y luego una casilla destino.</div>
+                <div class="row">
+                  <span class="muted">Modalidad:</span>
+                  <button type="button" id="btnAjModo1v1" class="btn btn-teal" onclick="ajedrezSetModo('1v1')">1 vs 1</button>
+                  <button type="button" id="btnAjModoIa" class="btn btn-sec" onclick="ajedrezSetModo('ia')">Vs IA</button>
                 </div>
-                <button type="button" class="btn btn-teal" onclick="ajedrezReiniciar()">Reiniciar partida</button>
+                <button type="button" class="btn btn-sec" onclick="ajedrezReiniciar()">Reiniciar partida</button>
+              </div>
+              <div style="margin-top:8px;">
+                <strong id="ajedrezTurnoTxt">Turno de Blancas</strong>
+                <div id="ajedrezEstadoTxt" class="muted">Selecciona una pieza y luego una casilla destino.</div>
               </div>
             </div>
 
@@ -3105,6 +3309,7 @@ $climaClase = $climaInfo['clase'];
               <div id="ajedrezTablero" class="ajedrez-tablero"></div>
               <div class="subpanel" style="flex:1 1 200px;margin-bottom:0;">
                 <strong>Resumen de sala</strong>
+                <div id="ajedrezJugadores" class="muted" style="margin-top:6px;">Blancas: Jugador 1 · Negras: Jugador 2</div>
                 <div id="ajedrezResumen" class="muted" style="margin-top:6px;">Movimientos registrados: 0</div>
               </div>
             </div>
@@ -3159,6 +3364,43 @@ let RANKING_DATOS = <?= json_encode($top10Semanal, JSON_UNESCAPED_UNICODE) ?>;
 const NOMBRES_JUEGO_JS = <?= json_encode(NOMBRES_JUEGO, JSON_UNESCAPED_UNICODE) ?>;
 const NOMBRES_MODO_JS = <?= json_encode(NOMBRES_MODO, JSON_UNESCAPED_UNICODE) ?>;
 const REGLAS_MODO_JS = <?= json_encode(REGLAS_MODO, JSON_UNESCAPED_UNICODE) ?>;
+
+function actualizarOpcionModoInicio() {
+  const jSel = document.getElementById('juegoInicialSelect');
+  const mSel = document.getElementById('opcionModoSelect');
+  if (!jSel || !mSel) return;
+  const j = jSel.value;
+  let opciones = [];
+  if (j === 'triqui') {
+    opciones = [
+      ['decision', 'Modo Decisión (3 fichas)'],
+      ['infinito', 'Modo Infinito (reloj 2m)'],
+      ['clasico', 'Modo Clásico 1v1'],
+      ['ia', 'Modo vs IA'],
+    ];
+  } else if (j === 'ppt' || j === 'dados' || j === 'ajedrez') {
+    opciones = [
+      ['clasico', 'Duelo 1 vs 1'],
+      ['ia', 'Duelo vs IA'],
+    ];
+  } else if (j === 'sopa') {
+    opciones = [
+      ['clasico', 'Modo Libre (14×14)'],
+      ['ia', 'Por Turnos en Sala'],
+    ];
+  } else if (j === 'ahorcado') {
+    opciones = [
+      ['clasico', 'Palabra Propia o Aleatoria'],
+      ['ia', 'Reto con Pista'],
+    ];
+  } else {
+    opciones = [
+      ['clasico', 'Ritmo Continuo'],
+      ['ia', 'Entrenamiento Rápido'],
+    ];
+  }
+  mSel.innerHTML = opciones.map(([val, lbl]) => '<option value="' + val + '">' + lbl + '</option>').join('');
+}
 
 function obtenerUid() {
   try {
@@ -3395,7 +3637,7 @@ function cambiarDificultad(dificultad) {
 function jugarCelda(celda) {
   enviarAccion('jugar_triqui', { celda }).then((res) => {
     if (res && res.ok && ESTADO_SALA && ESTADO_SALA.modo === 'ia' && ESTADO_SALA.turno === 'J2' && !ESTADO_SALA.ganador && !ESTADO_SALA.empate) {
-      setTimeout(() => enviarAccion('ia_mover_triqui'), 360);
+      setTimeout(() => enviarAccion('ia_mover_triqui'), 320);
     }
   });
 }
@@ -3530,6 +3772,7 @@ const SOPA_PALABRAS = [
   'ESTRUCTURAL',
 ];
 let SOPA_SELECCION = [];
+let SOPA_ARRASTRANDO = false;
 
 function sopaEsConsecutiva(lista) {
   if (lista.length <= 1) return true;
@@ -3542,6 +3785,48 @@ function sopaEsConsecutiva(lista) {
     }
   }
   return true;
+}
+
+function sopaEvaluarSeleccionInstantanea() {
+  const encontradas = Array.isArray(ESTADO_SALA?.sopa?.encontradas) ? ESTADO_SALA.sopa.encontradas : [];
+  const palabraFormada = SOPA_SELECCION.map((x) => x.letra).join('');
+  const match = SOPA_PALABRAS.find((p) => p === palabraFormada && !encontradas.includes(p));
+  if (!match) return false;
+
+  SOPA_SELECCION = [];
+  SOPA_ARRASTRANDO = false;
+  if (ESTADO_SALA && ESTADO_SALA.sopa) {
+    ESTADO_SALA.sopa.encontradas = [...encontradas, match];
+  }
+  renderizarSopa();
+  enviarAccion('sopa_marcar_palabra', { palabra: match });
+  return true;
+}
+
+function sopaProcesarCasilla(r, c, desdeArrastre = false) {
+  const sopa = ESTADO_SALA?.sopa || {};
+  const esMulti = sopa.modo === 'multi';
+  const esMiTurno = sopa.es_mi_turno !== false;
+  if (esMulti && !esMiTurno) return;
+
+  const letra = SOPA_FILAS[r][c];
+  const idxExist = SOPA_SELECCION.findIndex((item) => item.r === r && item.c === c);
+  if (idxExist >= 0) {
+    if (!desdeArrastre) {
+      SOPA_SELECCION.splice(idxExist, 1);
+    }
+  } else {
+    const candidata = [...SOPA_SELECCION, { r, c, letra }];
+    if (!sopaEsConsecutiva(candidata)) {
+      SOPA_SELECCION = [{ r, c, letra }];
+    } else {
+      SOPA_SELECCION = candidata;
+    }
+  }
+
+  if (!sopaEvaluarSeleccionInstantanea()) {
+    renderizarSopa();
+  }
 }
 
 function renderizarSopa() {
@@ -3568,6 +3853,8 @@ function renderizarSopa() {
 
   if (gridEl) {
     gridEl.innerHTML = '';
+    gridEl.onpointerup = () => { SOPA_ARRASTRANDO = false; };
+    gridEl.onpointerleave = () => { SOPA_ARRASTRANDO = false; };
     for (let r = 0; r < SOPA_FILAS.length; r++) {
       for (let c = 0; c < SOPA_FILAS[r].length; c++) {
         const letra = SOPA_FILAS[r][c];
@@ -3578,26 +3865,14 @@ function renderizarSopa() {
         const estaSel = SOPA_SELECCION.some((item) => item.r === r && item.c === c);
         if (estaSel) btn.classList.add('seleccionada');
         if (esMulti && !esMiTurno) btn.disabled = true;
-        btn.onclick = () => {
-          if (esMulti && !esMiTurno) return;
-          const idxExist = SOPA_SELECCION.findIndex((item) => item.r === r && item.c === c);
-          if (idxExist >= 0) {
-            SOPA_SELECCION.splice(idxExist, 1);
-          } else {
-            const candidata = [...SOPA_SELECCION, { r, c, letra }];
-            if (!sopaEsConsecutiva(candidata)) {
-              SOPA_SELECCION = [{ r, c, letra }];
-            } else {
-              SOPA_SELECCION = candidata;
-            }
-          }
-          const palabraFormada = SOPA_SELECCION.map((x) => x.letra).join('');
-          const match = SOPA_PALABRAS.find((p) => p === palabraFormada && !encontradas.includes(p));
-          if (match) {
-            SOPA_SELECCION = [];
-            enviarAccion('sopa_marcar_palabra', { palabra: match });
-          } else {
-            renderizarSopa();
+        btn.onpointerdown = (ev) => {
+          ev.preventDefault();
+          SOPA_ARRASTRANDO = true;
+          sopaProcesarCasilla(r, c, false);
+        };
+        btn.onpointerenter = () => {
+          if (SOPA_ARRASTRANDO) {
+            sopaProcesarCasilla(r, c, true);
           }
         };
         gridEl.appendChild(btn);
@@ -3617,7 +3892,7 @@ function sopaSetModo(submodo) { enviarAccion('sopa_set_modo', { submodo }); }
 function sopaUnirseTurno() { enviarAccion('sopa_unirse_turno'); }
 function sopaPasarTurno() { enviarAccion('sopa_pasar_turno'); }
 function sopaNuevaRonda() { SOPA_SELECCION = []; enviarAccion('sopa_nueva_ronda'); }
-function sopaLimpiarSeleccion() { SOPA_SELECCION = []; renderizarSopa(); }
+function sopaLimpiarSeleccion() { SOPA_SELECCION = []; SOPA_ARRASTRANDO = false; renderizarSopa(); }
 
 const BQ_COLS = 10;
 const BQ_ROWS = 16;
@@ -3790,10 +4065,12 @@ const AJ_GLYPHS = {
   K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
   k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟',
 };
+const AJ_VALOR = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 let ajBoard = AJ_INICIAL.map((f) => f.slice());
 let ajTurno = 'W';
 let ajSel = null;
 let ajUltimo = null;
+let ajIaPensando = false;
 
 function ajEsBlanca(p) { return !!p && p === p.toUpperCase(); }
 function ajEsNegra(p) { return !!p && p === p.toLowerCase(); }
@@ -3811,14 +4088,14 @@ function ajCaminoLibre(r1, c1, r2, c2) {
   return true;
 }
 
-function ajMovimientoValido(r1, c1, r2, c2) {
+function ajMovimientoValidoParaBando(bando, r1, c1, r2, c2) {
   if (r1 === r2 && c1 === c2) return false;
   const p = ajBoard[r1][c1];
   const dest = ajBoard[r2][c2];
   if (!p) return false;
   const blanca = ajEsBlanca(p);
-  if (ajTurno === 'W' && !blanca) return false;
-  if (ajTurno === 'B' && blanca) return false;
+  if (bando === 'W' && !blanca) return false;
+  if (bando === 'B' && blanca) return false;
   if (dest !== '' && ajEsBlanca(dest) === blanca) return false;
 
   const dr = r2 - r1;
@@ -3843,417 +4120,549 @@ function ajMovimientoValido(r1, c1, r2, c2) {
   return false;
 }
 
+function ajMovimientoValido(r1, c1, r2, c2) {
+  return ajMovimientoValidoParaBando(ajTurno, r1, c1, r2, c2);
+}
+
+function ajEjecutarJugada(r1, c1, r2, c2, esIa = false) {
+  const movida = ajBoard[r1][c1];
+  const capturada = ajBoard[r2][c2];
+  let nuevaPieza = movida;
+  if (movida === 'P' && r2 === 0) nuevaPieza = 'Q';
+  if (movida === 'p' && r2 === 7) nuevaPieza = 'q';
+  ajBoard[r2][c2] = nuevaPieza;
+  ajBoard[r1][c1] = '';
+  ajUltimo = { r1, c1, r2, c2 };
+  const colsLet = 'abcdefgh';
+  const desc = colsLet[c1] + (8 - r1) + '→' + colsLet[c2] + (8 - r2);
+  const mateRey = capturada.toLowerCase() === 'k';
+  ajSel = null;
+  ajTurno = ajTurno === 'W' ? 'B' : 'W';
+  renderizarAjedrez();
+
+  enviarAccion('ajedrez_movimiento', {
+    movimiento: desc,
+    mate: mateRey ? 1 : 0,
+    es_ia: esIa ? 1 : 0,
+  }).then(() => {
+    if (!esIa && ESTADO_SALA?.ajedrez?.modo === 'ia' && ajTurno === 'B') {
+      ajProgramarTurnoIa();
+    }
+  });
+}
+
+function ajProgramarTurnoIa() {
+  if (ajIaPensando) return;
+  ajIaPensando = true;
+  setTimeout(() => {
+    ajIaPensando = false;
+    if (!ESTADO_SALA || ESTADO_SALA.ajedrez?.modo !== 'ia' || ajTurno !== 'B') return;
+    const candidatos = [];
+    for (let r1 = 0; r1 < 8; r1++) {
+      for (let c1 = 0; c1 < 8; c1++) {
+        const p = ajBoard[r1][c1];
+        if (!p || !ajEsNegra(p)) continue;
+        for (let r2 = 0; r2 < 8; r2++) {
+          for (let c2 = 0; c2 < 8; c2++) {
+            if (ajMovimientoValidoParaBando('B', r1, c1, r2, c2)) {
+              const dest = ajBoard[r2][c2];
+              const score = (dest ? (AJ_VALOR[dest.toLowerCase()] || 1) * 10 : 0) + (r2 >= 4 ? 1 : 0) + Math.random();
+              candidatos.push({ r1, c1, r2, c2, score });
+            }
+          }
+        }
+      }
+    }
+    if (candidatos.length > 0) {
+      candidatos.sort((a, b) => b.score - a.score);
+      const best = candidatos[0];
+      ajEjecutarJugada(best.r1, best.c1, best.r2, best.c2, true);
+    }
+  }, 420);
+}
+
+function ajedrezSetModo(submodo) {
+  ajedrezReiniciar();
+  enviarAccion('ajedrez_set_modo', { submodo });
+}
+
 function ajedrezReiniciar() {
   ajBoard = AJ_INICIAL.map((f) => f.slice());
   ajTurno = 'W';
   ajSel = null;
   ajUltimo = null;
+  ajIaPensando = false;
   renderizarAjedrez();
 }
 
 function renderizarAjedrez() {
   const el = document.getElementById('ajedrezTablero');
   const turEl = document.getElementById('ajedrezTurnoTxt');
+  const estEl = document.getElementById('ajedrezEstadoTxt');
+  const jugEl = document.getElementById('ajedrezJugadores');
   const resEl = document.getElementById('ajedrezResumen');
-  if (turEl) turEl.textContent = ajTurno === 'W' ? 'Turno de Blancas' : 'Turno de Negras';
-  if (resEl) {
-    const movs = ESTADO_SALA?.ajedrez?.movimientos || 0;
-    const ult = ESTADO_SALA?.ajedrez?.ultimo_mov || '—';
-    resEl.textContent = 'Movimientos en sala: ' + movs + ' · Último: ' + ult;
-  }
-  if (!el) return;
 
+  const aj = ESTADO_SALA?.ajedrez || {};
+  const modoAj = aj.modo || '1v1';
+  const esIaAj = modoAj === 'ia';
+  const puedeMover = aj.puede_mover !== false && !ajIaPensando;
+
+  document.getElementById('btnAjModo1v1')?.classList.toggle('btn-teal', !esIaAj);
+  document.getElementById('btnAjModo1v1')?.classList.toggle('btn-sec', esIaAj);
+  document.getElementById('btnAjModoIa')?.classList.toggle('btn-teal', esIaAj);
+  document.getElementById('btnAjModoIa')?.classList.toggle('btn-sec', !esIaAj);
+
+  if (turEl) {
+    if (esIaAj) {
+      turEl.textContent = ajTurno === 'W' ? 'Turno de Blancas (Tú)' : 'Turno de Negras (IA pensando...)';
+    } else {
+      turEl.textContent = ajTurno === 'W' ? 'Turno de Blancas' : 'Turno de Negras';
+    }
+  }
+  if (estEl) {
+    if (!puedeMover) {
+      estEl.textContent = 'Turno bloqueado: espera al otro jugador o a la IA.';
+    } else {
+      estEl.textContent = ajSel ? 'Elige la casilla destino para la pieza seleccionada.' : 'Selecciona una pieza de tu turno.';
+    }
+  }
+  if (jugEl) {
+    jugEl.textContent = (aj.ap1 || 'Jugador 1 (Blancas)') + ' · ' + (aj.ap2 || 'Jugador 2 (Negras)');
+  }
+  if (resEl) {
+    resEl.textContent = 'Movimientos: ' + (aj.movimientos || 0) + ' · Último: ' + (aj.ultimo_mov || '—');
+  }
+
+  if (!el) return;
   el.innerHTML = '';
+
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
+      const p = ajBoard[r][c];
+      const clara = (r + c) % 2 === 0;
       const btn = document.createElement('button');
       btn.type = 'button';
-      const clara = (r + c) % 2 === 0;
-      const pieza = ajBoard[r][c];
       btn.className = 'casilla-aj ' + (clara ? 'clara' : 'oscura');
-      if (pieza) btn.classList.add(ajEsBlanca(pieza) ? 'pieza-blanca' : 'pieza-negra');
+      if (p) btn.classList.add(ajEsBlanca(p) ? 'pieza-blanca' : 'pieza-negra');
       if (ajSel && ajSel.r === r && ajSel.c === c) btn.classList.add('seleccionada');
       if (ajSel && ajMovimientoValido(ajSel.r, ajSel.c, r, c)) btn.classList.add('destino-valido');
       if (ajUltimo && ((ajUltimo.r1 === r && ajUltimo.c1 === c) || (ajUltimo.r2 === r && ajUltimo.c2 === c))) {
         btn.classList.add('ultimo-mov');
       }
-      btn.textContent = pieza ? (AJ_GLYPHS[pieza] || pieza) : '';
+      if (!puedeMover && !ajSel) {
+        btn.classList.add('bloqueada-turno');
+      }
+      btn.textContent = p ? (AJ_GLYPHS[p] || '') : '';
       btn.onclick = () => {
-        if (!ajSel) {
-          if (!pieza) return;
-          if ((ajTurno === 'W' && !ajEsBlanca(pieza)) || (ajTurno === 'B' && !ajEsNegra(pieza))) {
-            mostrarToast(ajTurno === 'W' ? 'Toca mover Blancas' : 'Toca mover Negras');
+        if (esIaAj && ajTurno !== 'W') {
+          mostrarAvisoError('Es el turno de la IA.');
+          return;
+        }
+        if (!puedeMover && !ajSel) {
+          mostrarAvisoError('Turno bloqueado: no puedes mover por el otro jugador.');
+          return;
+        }
+        if (ajSel) {
+          if (ajSel.r === r && ajSel.c === c) {
+            ajSel = null;
+            renderizarAjedrez();
             return;
           }
-          ajSel = { r, c };
-          renderizarAjedrez();
+          if (ajMovimientoValido(ajSel.r, ajSel.c, r, c)) {
+            ajEjecutarJugada(ajSel.r, ajSel.c, r, c, false);
+            return;
+          }
+        }
+        if (!p) return;
+        if ((ajTurno === 'W' && !ajEsBlanca(p)) || (ajTurno === 'B' && !ajEsNegra(p))) {
+          mostrarAvisoError('Solo puedes mover piezas de ' + (ajTurno === 'W' ? 'Blancas' : 'Negras') + '.');
           return;
         }
-        if (ajSel.r === r && ajSel.c === c) {
-          ajSel = null;
-          renderizarAjedrez();
-          return;
-        }
-        if (ajMovimientoValido(ajSel.r, ajSel.c, r, c)) {
-          const movida = ajBoard[ajSel.r][ajSel.c];
-          const capturada = ajBoard[r][c];
-          let nuevaPieza = movida;
-          if (movida === 'P' && r === 0) nuevaPieza = 'Q';
-          if (movida === 'p' && r === 7) nuevaPieza = 'q';
-          ajBoard[r][c] = nuevaPieza;
-          ajBoard[ajSel.r][ajSel.c] = '';
-          ajUltimo = { r1: ajSel.r, c1: ajSel.c, r2: r, c2: c };
-          const colsLet = 'abcdefgh';
-          const desc = colsLet[ajSel.c] + (8 - ajSel.r) + '→' + colsLet[c] + (8 - r);
-          const mateRey = capturada.toLowerCase() === 'k';
-          ajSel = null;
-          ajTurno = ajTurno === 'W' ? 'B' : 'W';
-          renderizarAjedrez();
-          enviarAccion('ajedrez_movimiento', { movimiento: desc, mate: mateRey ? 1 : 0 });
-        } else {
-          ajSel = null;
-          renderizarAjedrez();
-        }
+        ajSel = { r, c };
+        renderizarAjedrez();
       };
       el.appendChild(btn);
     }
   }
 }
 
-document.addEventListener('keydown', (e) => {
-  if (!ESTADO_SALA || ESTADO_SALA.juego !== 'bloques') return;
-  const tag = (document.activeElement?.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-  if (e.key === 'ArrowLeft') { e.preventDefault(); bloquesMover(-1, 0); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); bloquesMover(1, 0); }
-  else if (e.key === 'ArrowDown') { e.preventDefault(); bloquesMover(0, 1); }
-  else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') { e.preventDefault(); bloquesRotar(); }
-  else if (e.key === ' ') { e.preventDefault(); bloquesBajarRapido(); }
-});
-
-function renderizarTodo() {
-  if (!ESTADO_SALA) return;
+function renderizarTriqui() {
   const s = ESTADO_SALA;
-  const juego = s.juego || 'triqui';
-  aplicarTemaJuego(juego);
-
-  const tit = document.getElementById('tituloJuego');
-  if (tit) tit.textContent = 'Sala ' + CODIGO_SALA + ' · ' + (NOMBRES_JUEGO_JS[juego] || 'Triqui');
-
-  const selJ = document.getElementById('selectJuego');
-  if (selJ && selJ.value !== juego) selJ.value = juego;
-
-  document.getElementById('panelTriqui').style.display = juego === 'triqui' ? 'block' : 'none';
-  document.getElementById('panelAhorcado').style.display = juego === 'ahorcado' ? 'block' : 'none';
-  document.getElementById('panelPpt').style.display = juego === 'ppt' ? 'block' : 'none';
-  document.getElementById('panelDados').style.display = juego === 'dados' ? 'block' : 'none';
-  document.getElementById('panelSopa').style.display = juego === 'sopa' ? 'block' : 'none';
-  document.getElementById('panelBloques').style.display = juego === 'bloques' ? 'block' : 'none';
-  document.getElementById('panelAjedrez').style.display = juego === 'ajedrez' ? 'block' : 'none';
-
-  const racha = s.racha || {};
-  const badgeRacha = document.getElementById('badgeRacha');
-  if (badgeRacha) {
-    badgeRacha.textContent = (racha.quien && (racha.num || 0) >= 2)
-      ? ('🔥 Racha: ' + racha.quien + ' (' + racha.num + ')')
-      : '';
-  }
-
+  if (!s) return;
   const modo = s.modo || 'decision';
-  const selM = document.getElementById('selectModo');
-  if (selM && selM.value !== modo) selM.value = modo;
-  const selD = document.getElementById('selectDificultad');
-  if (selD) {
-    selD.style.display = modo === 'ia' ? 'inline-block' : 'none';
-    if (s.dificultad && selD.value !== s.dificultad) selD.value = s.dificultad;
-  }
+  const esIa = modo === 'ia';
+  const esInf = modo === 'infinito';
+  const dif = s.dificultad || 'dificil';
+
+  const selModo = document.getElementById('selectModo');
+  const selDif = document.getElementById('selectDificultad');
   const reglaEl = document.getElementById('textoReglaModo');
+  if (selModo && selModo.value !== modo) selModo.value = modo;
+  if (selDif) {
+    selDif.style.display = esIa ? 'inline-block' : 'none';
+    if (selDif.value !== dif) selDif.value = dif;
+  }
   if (reglaEl) reglaEl.textContent = REGLAS_MODO_JS[modo] || '';
 
-  const esIaTriqui = modo === 'ia';
   const ap1 = s.triqui_ap1 || 'Jugador 1';
-  const ap2 = s.triqui_ap2 || (esIaTriqui ? 'IA' : 'Jugador 2');
+  const ap2 = esIa ? ('IA (' + (dif === 'normal' ? 'Normal' : 'Difícil') + ')') : (s.triqui_ap2 || 'Jugador 2');
   const f1 = s.triqui_ficha_j1 || 'X';
   const f2 = s.triqui_ficha_j2 || 'O';
 
   document.getElementById('rolNombre1').textContent = ap1 + ' (' + f1 + ')';
   document.getElementById('rolNombre2').textContent = ap2 + ' (' + f2 + ')';
-  document.getElementById('rolCard1').classList.toggle('activo', s.mi_rol_triqui === 'J1');
-  document.getElementById('rolCard2').classList.toggle('activo', s.mi_rol_triqui === 'J2');
-  document.getElementById('lblScore1').textContent = ap1 + ' (' + f1 + ')';
-  document.getElementById('lblScore2').textContent = ap2 + ' (' + f2 + ')';
-  document.getElementById('valScore1').textContent = String(s.puntos_x || 0);
-  document.getElementById('valScore2').textContent = String(s.puntos_o || 0);
-  document.getElementById('valEmpates').textContent = String(s.empates || 0);
+  document.getElementById('rolCard1').classList.toggle('activo', (s.turno || 'J1') === 'J1');
+  document.getElementById('rolCard2').classList.toggle('activo', (s.turno || 'J1') === 'J2');
+
+  const lbl1 = document.getElementById('lblScore1');
+  const lbl2 = document.getElementById('lblScore2');
+  const val1 = document.getElementById('valScore1');
+  const val2 = document.getElementById('valScore2');
+  const valEmp = document.getElementById('valEmpates');
+  if (lbl1) lbl1.textContent = f1 === 'X' ? (ap1 + ' (X)') : (ap2 + ' (X)');
+  if (lbl2) lbl2.textContent = f1 === 'O' ? (ap1 + ' (O)') : (ap2 + ' (O)');
+  if (val1) val1.textContent = String(s.puntos_x || 0);
+  if (val2) val2.textContent = String(s.puntos_o || 0);
+  if (valEmp) valEmp.textContent = String(s.empates || 0);
 
   const relBox = document.getElementById('relojesInfinito');
-  if (relBox) {
-    relBox.style.display = modo === 'infinito' ? 'grid' : 'none';
+  if (relBox) relBox.style.display = esInf ? 'grid' : 'none';
+  if (esInf) {
     document.getElementById('relojTiempoX').textContent = formatearSegundosReloj(s.reloj_x);
     document.getElementById('relojTiempoO').textContent = formatearSegundosReloj(s.reloj_o);
-    const fTurno = (s.turno || 'J1') === 'J2' ? f2 : f1;
-    document.getElementById('relojBoxX').classList.toggle('corriendo', fTurno === 'X');
-    document.getElementById('relojBoxO').classList.toggle('corriendo', fTurno === 'O');
+    const turnoActual = (s.turno || 'J1') === 'J2' ? 'J2' : 'J1';
+    const fichaTurno = turnoActual === 'J2' ? f2 : f1;
+    document.getElementById('relojBoxX').classList.toggle('corriendo', fichaTurno === 'X' && !s.ganador && !s.empate);
+    document.getElementById('relojBoxO').classList.toggle('corriendo', fichaTurno === 'O' && !s.ganador && !s.empate);
   }
 
-  const avisoTurno = document.getElementById('avisoTurno');
-  const bannerEst = document.getElementById('bannerEstado');
-  const turnoAct = s.turno || 'J1';
-  const nomTurno = turnoAct === 'J2' ? ap2 : ap1;
-  const fichaTurno = turnoAct === 'J2' ? f2 : f1;
-  if (avisoTurno) {
-    avisoTurno.textContent = 'Ronda ' + (s.ronda_triqui || 1) + ' · Turno de: ' + nomTurno + ' (' + fichaTurno + ')';
-  }
-  if (bannerEst) {
-    if (s.mensaje_final) {
-      bannerEst.textContent = s.mensaje_final;
-      bannerEst.style.display = 'block';
+  const turno = (s.turno || 'J1') === 'J2' ? 'J2' : 'J1';
+  const nomTurno = turno === 'J2' ? ap2 : ap1;
+  const fichaTurno = turno === 'J2' ? f2 : f1;
+  const aviso = document.getElementById('avisoTurno');
+  const banner = document.getElementById('bannerEstado');
+
+  if (s.mensaje_final) {
+    banner.textContent = s.mensaje_final;
+    banner.style.display = 'block';
+    aviso.textContent = 'Ronda finalizada · Pulsa "Siguiente ronda".';
+  } else {
+    banner.style.display = 'none';
+    if (esIa && turno === 'J2') {
+      aviso.textContent = 'Turno de ' + ap2 + ' (' + fichaTurno + ')...';
+    } else if (s.mi_rol_triqui && s.mi_rol_triqui !== turno && !esIa) {
+      aviso.textContent = 'Turno bloqueado · Juega ' + nomTurno + ' (' + fichaTurno + ').';
     } else {
-      bannerEst.style.display = 'none';
+      aviso.textContent = 'Turno de ' + nomTurno + ' (' + fichaTurno + ').';
     }
   }
 
-  const marcas = Array.isArray(s.marcas) ? s.marcas : [];
+  const marcas = Array.isArray(s.marcas) ? s.marcas : Array(9).fill('');
   const lineaGan = Array.isArray(s.linea) ? s.linea : [];
-  const bloqueada = !!(s.ganador || s.empate);
-  document.querySelectorAll('#tableroTriqui .celda-t').forEach((btn, idx) => {
+  const celdas = document.querySelectorAll('#tableroTriqui .celda-t');
+  celdas.forEach((btn, idx) => {
     const val = marcas[idx] || '';
     btn.textContent = val;
     btn.classList.remove('ficha-x', 'ficha-o', 'ganadora');
     if (val === 'X') btn.classList.add('ficha-x');
     if (val === 'O') btn.classList.add('ficha-o');
     if (lineaGan.includes(idx)) btn.classList.add('ganadora');
-    btn.disabled = bloqueada || val !== '';
+    const bloqueadoPorTurno = !esIa && s.mi_rol_triqui && s.mi_rol_triqui !== turno;
+    const bloqueadoPorIa = esIa && turno !== 'J1';
+    btn.disabled = !!val || !!s.ganador || !!s.empate || bloqueadoPorTurno || bloqueadoPorIa;
   });
 
-  const ah = s.ahorcado || {};
-  const errores = parseInt(ah.errores || 0, 10);
-  for (let p = 0; p < 6; p++) {
-    const part = document.getElementById('ahPart' + p);
-    if (part) part.classList.toggle('visible', p < errores);
-    const seg = document.getElementById('ahSeg' + p);
+  const racha = s.racha || {};
+  const rachaEl = document.getElementById('badgeRacha');
+  if (rachaEl) {
+    rachaEl.textContent = (racha.num >= 2 && racha.quien) ? ('🔥 Racha: ' + racha.quien + ' (' + racha.num + ')') : '';
+  }
+}
+
+function renderizarAhorcado() {
+  const ah = ESTADO_SALA?.ahorcado || {};
+  const errores = Math.max(0, Math.min(6, parseInt(ah.errores || 0, 10)));
+  for (let i = 0; i < 6; i++) {
+    const part = document.getElementById('ahPart' + i);
+    const seg = document.getElementById('ahSeg' + i);
+    if (part) part.classList.toggle('visible', i < errores);
     if (seg) {
       seg.classList.remove('activa-leve', 'activa-alta');
-      if (p < errores) {
+      if (i < errores) {
         seg.classList.add(errores >= 4 ? 'activa-alta' : 'activa-leve');
       }
     }
   }
-  const ahMeta = document.getElementById('ahMeta');
-  if (ahMeta) {
-    ahMeta.textContent = (ah.ronda || 0) > 0
-      ? ('Ronda ' + ah.ronda + ' · Propuesta por: ' + (ah.autor || '—') + ' · Fallos: ' + errores + '/6')
-      : 'Sin palabra activa.';
-  }
-  const ahPista = document.getElementById('ahPista');
-  if (ahPista) ahPista.textContent = ah.pista ? ('Pista: ' + ah.pista) : '';
 
-  const slotsEl = document.getElementById('ahSlots');
-  if (slotsEl) {
-    const disp = Array.isArray(ah.display) ? ah.display : [];
-    slotsEl.innerHTML = disp.map((ch) => ch === ' '
-      ? '<span class="slot-espacio"></span>'
-      : '<span class="slot-let">' + (ch === '_' ? '' : ch) + '</span>'
-    ).join('');
-  }
-  const ahRes = document.getElementById('ahResultado');
-  if (ahRes) {
-    if (ah.estado === 'gano') {
-      ahRes.textContent = '¡Adivinada! Ganó ' + (ah.ganador || 'el equipo') + ' · Palabra: ' + (ah.palabra || '');
-      ahRes.style.display = 'block';
-    } else if (ah.estado === 'perdio') {
-      ahRes.textContent = 'Se agotaron los 6 intentos · Palabra: ' + (ah.palabra || '');
-      ahRes.style.display = 'block';
+  const meta = document.getElementById('ahMeta');
+  const pista = document.getElementById('ahPista');
+  const slots = document.getElementById('ahSlots');
+  const res = document.getElementById('ahResultado');
+  const teclado = document.getElementById('ahTeclado');
+
+  if (meta) {
+    if (ah.estado === 'vacio') {
+      meta.textContent = 'Escribe una palabra secreta o elige una aleatoria / reto de IA.';
     } else {
-      ahRes.style.display = 'none';
+      meta.textContent = 'Ronda ' + (ah.ronda || 1) + (ah.autor ? (' · Propuesta por ' + ah.autor) : '') + ' · Fallos: ' + errores + '/6';
     }
   }
-  const tecEl = document.getElementById('ahTeclado');
-  if (tecEl) {
-    const abc = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','Ñ','O','P','Q','R','S','T','U','V','W','X','Y','Z'];
-    const usadas = Array.isArray(ah.letras) ? ah.letras : [];
-    const palReal = String(ah.palabra || '');
-    const activo = ah.estado === 'jugando' && !ah.es_autor;
-    tecEl.innerHTML = abc.map((letBtn) => {
-      const ya = usadas.includes(letBtn);
-      let cls = 'btn-letra';
-      if (ya) {
-        cls += (palReal && palReal.includes(letBtn)) ? ' acierto' : ' fallo';
-      }
-      return '<button type="button" class="' + cls + '" ' + (!activo || ya ? 'disabled' : '') + ' onclick="ahorcadoLetra(\'' + letBtn + '\')">' + letBtn + '</button>';
-    }).join('');
+  if (pista) {
+    pista.textContent = ah.pista ? ('Pista: ' + ah.pista) : '';
   }
 
-  const ppt = s.ppt || {};
-  const pptIa = !!ppt.ia_activa;
-  document.getElementById('btnPptModo1v1')?.classList.toggle('btn-primary', !pptIa);
-  document.getElementById('btnPptModo1v1')?.classList.toggle('btn-sec', pptIa);
-  document.getElementById('btnPptModoIa')?.classList.toggle('btn-primary', pptIa);
-  document.getElementById('btnPptModoIa')?.classList.toggle('btn-sec', !pptIa);
+  const display = Array.isArray(ah.display) ? ah.display : [];
+  if (slots) {
+    if (display.length === 0) {
+      slots.innerHTML = '<span class="muted">Aún no hay palabra en juego.</span>';
+    } else {
+      slots.innerHTML = display.map((ch) => {
+        if (ch === ' ') return '<span class="slot-espacio"></span>';
+        const visible = ch !== '_';
+        return '<span class="slot-let">' + (visible ? ch : '') + '</span>';
+      }).join('');
+    }
+  }
+
+  if (res) {
+    if (ah.estado === 'gano') {
+      res.textContent = '¡Palabra descubierta por ' + (ah.ganador || 'el equipo') + '! Era: ' + (ah.palabra || '');
+      res.style.display = 'block';
+    } else if (ah.estado === 'perdio') {
+      res.textContent = 'Sin intentos. La palabra era: ' + (ah.palabra || '—');
+      res.style.display = 'block';
+    } else {
+      res.style.display = 'none';
+    }
+  }
+
+  if (teclado) {
+    const letras = Array.isArray(ah.letras) ? ah.letras : [];
+    const palabraSecreta = String(ah.palabra || '');
+    const puedeAdivinar = ah.estado === 'jugando' && !ah.es_autor;
+    const abecedario = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('');
+    teclado.innerHTML = abecedario.map((let) => {
+      const usada = letras.includes(let);
+      let cls = 'btn-letra';
+      if (usada && palabraSecreta) {
+        cls += palabraSecreta.includes(let) ? ' acierto' : ' fallo';
+      }
+      const dis = !puedeAdivinar || usada ? ' disabled' : '';
+      return '<button type="button" class="' + cls + '"' + dis + ' onclick="ahorcadoLetra(\'' + let + '\')">' + let + '</button>';
+    }).join('');
+  }
+}
+
+function renderizarPpt() {
+  const ppt = ESTADO_SALA?.ppt || {};
+  const ia = !!ppt.ia_activa;
+  document.getElementById('btnPptModo1v1')?.classList.toggle('btn-primary', !ia);
+  document.getElementById('btnPptModo1v1')?.classList.toggle('btn-sec', ia);
+  document.getElementById('btnPptModoIa')?.classList.toggle('btn-primary', ia);
+  document.getElementById('btnPptModoIa')?.classList.toggle('btn-sec', !ia);
+
   document.getElementById('pptLbl1').textContent = ppt.ap1 || 'Jugador 1';
-  document.getElementById('pptLbl2').textContent = ppt.ap2 || (pptIa ? 'IA' : 'Jugador 2');
+  document.getElementById('pptLbl2').textContent = ia ? 'IA' : (ppt.ap2 || 'Jugador 2');
   document.getElementById('pptVal1').textContent = String(ppt.p1 || 0);
   document.getElementById('pptVal2').textContent = String(ppt.p2 || 0);
   document.getElementById('pptValEmp').textContent = String(ppt.empates || 0);
-  const pptEst = document.getElementById('pptEstado');
-  const pptRes = document.getElementById('pptResultado');
-  if (pptEst) {
-    pptEst.textContent = 'Ronda ' + (ppt.ronda || 1) + ' · ' + (ppt.ap1 || 'J1') + (ppt.j1_eligio ? ' (listo)' : ' (eligiendo)') + ' vs ' + (ppt.ap2 || 'J2') + (ppt.j2_eligio ? ' (listo)' : ' (eligiendo)');
-  }
-  if (pptRes) {
-    if (ppt.resultado) {
-      pptRes.textContent = ppt.resultado;
-      pptRes.style.display = 'block';
+
+  const est = document.getElementById('pptEstado');
+  const res = document.getElementById('pptResultado');
+  const yaBloqueado = (ppt.es_j1 && ppt.j1_eligio) || (ppt.es_j2 && ppt.j2_eligio);
+  const rondaCerrada = !!ppt.resultado;
+
+  if (est) {
+    if (rondaCerrada) {
+      est.textContent = 'Ronda ' + (ppt.ronda || 1) + ' resuelta.';
+    } else if (yaBloqueado) {
+      est.textContent = 'Ya enviaste tu jugada · Esperando al otro jugador...';
     } else {
-      pptRes.style.display = 'none';
+      est.textContent = 'Ronda ' + (ppt.ronda || 1) + ' · Elige tu jugada en secreto.';
     }
   }
-  const pptTerminada = !!ppt.resultado;
-  ['btnPptPiedra', 'btnPptPapel', 'btnPptTijera'].forEach((idBtn) => {
-    const b = document.getElementById(idBtn);
-    if (b) b.disabled = pptTerminada;
+  if (res) {
+    if (ppt.resultado) {
+      res.textContent = ppt.resultado;
+      res.style.display = 'block';
+    } else {
+      res.style.display = 'none';
+    }
+  }
+  ['btnPptPiedra', 'btnPptPapel', 'btnPptTijera'].forEach((id) => {
+    const b = document.getElementById(id);
+    if (b) b.disabled = rondaCerrada || yaBloqueado;
   });
+}
 
-  const d = s.dados || {};
-  const dIa = !!d.ia_activa;
-  document.getElementById('btnDadosModo1v1')?.classList.toggle('btn-primary', !dIa);
-  document.getElementById('btnDadosModo1v1')?.classList.toggle('btn-sec', dIa);
-  document.getElementById('btnDadosModoIa')?.classList.toggle('btn-primary', dIa);
-  document.getElementById('btnDadosModoIa')?.classList.toggle('btn-sec', !dIa);
-  document.getElementById('dadosLbl1').textContent = d.ap1 || 'Jugador 1';
-  document.getElementById('dadosLbl2').textContent = d.ap2 || (dIa ? 'IA' : 'Jugador 2');
-  document.getElementById('dadosNom1').textContent = d.ap1 || 'Jugador 1';
-  document.getElementById('dadosNom2').textContent = d.ap2 || (dIa ? 'IA' : 'Jugador 2');
+function renderizarDados() {
+  const d = ESTADO_SALA?.dados || {};
+  const ia = !!d.ia_activa;
+  document.getElementById('btnDadosModo1v1')?.classList.toggle('btn-primary', !ia);
+  document.getElementById('btnDadosModo1v1')?.classList.toggle('btn-sec', ia);
+  document.getElementById('btnDadosModoIa')?.classList.toggle('btn-primary', ia);
+  document.getElementById('btnDadosModoIa')?.classList.toggle('btn-sec', !ia);
+
+  const n1 = d.ap1 || 'Jugador 1';
+  const n2 = ia ? 'IA' : (d.ap2 || 'Jugador 2');
+  document.getElementById('dadosLbl1').textContent = n1;
+  document.getElementById('dadosLbl2').textContent = n2;
+  document.getElementById('dadosNom1').textContent = n1;
+  document.getElementById('dadosNom2').textContent = n2;
   document.getElementById('dadosVal1').textContent = String(d.p1 || 0);
   document.getElementById('dadosVal2').textContent = String(d.p2 || 0);
   document.getElementById('dadosValEmp').textContent = String(d.empates || 0);
-  renderizarDadoCara(document.getElementById('dado1A'), d.d1_a);
-  renderizarDadoCara(document.getElementById('dado1B'), d.d1_b);
-  renderizarDadoCara(document.getElementById('dado2A'), d.d2_a);
-  renderizarDadoCara(document.getElementById('dado2B'), d.d2_b);
-  document.getElementById('dadosSuma1').textContent = 'Suma: ' + ((d.tirada1 || 0) > 0 ? d.tirada1 : '—');
-  document.getElementById('dadosSuma2').textContent = 'Suma: ' + ((d.tirada2 || 0) > 0 ? d.tirada2 : '—');
-  document.getElementById('dadosPanel1')?.classList.toggle('turno-ahora', !d.resultado && d.turno === 'J1');
-  document.getElementById('dadosPanel2')?.classList.toggle('turno-ahora', !d.resultado && d.turno === 'J2');
-  const dTurnoTxt = document.getElementById('dadosTurnoTxt');
-  if (dTurnoTxt) {
-    const quienTira = d.turno === 'J2' ? (d.ap2 || 'Jugador 2') : (d.ap1 || 'Jugador 1');
-    dTurnoTxt.textContent = d.resultado ? ('Ronda ' + (d.ronda || 1) + ' finalizada.') : ('Ronda ' + (d.ronda || 1) + ' · Turno de tirar: ' + quienTira);
-  }
-  const dRes = document.getElementById('dadosResultado');
-  if (dRes) {
-    if (d.resultado) {
-      dRes.textContent = d.resultado;
-      dRes.style.display = 'block';
-    } else {
-      dRes.style.display = 'none';
-    }
-  }
-  const btnDados = document.getElementById('btnTirarDados');
-  if (btnDados) btnDados.disabled = !!d.resultado;
 
-  renderizarSopa();
-  renderizarBloques();
-  renderizarAjedrez();
+  renderizarDadoCara(document.getElementById('dado1A'), d.d1_a || 1);
+  renderizarDadoCara(document.getElementById('dado1B'), d.d1_b || 1);
+  renderizarDadoCara(document.getElementById('dado2A'), d.d2_a || 1);
+  renderizarDadoCara(document.getElementById('dado2B'), d.d2_b || 1);
 
-  const placaAp = document.getElementById('apuestaPlaca');
-  const inpAp = document.getElementById('inputApuesta');
-  if (placaAp) {
-    placaAp.textContent = s.apuesta ? ('🎯 Reto activo: ' + s.apuesta) : 'Sin reto fijado por ahora.';
-  }
-  if (inpAp && document.activeElement !== inpAp && (inpAp.value || '') !== (s.apuesta || '')) {
-    inpAp.value = s.apuesta || '';
-  }
+  const s1 = parseInt(d.tirada1 || 0, 10);
+  const s2 = parseInt(d.tirada2 || 0, 10);
+  document.getElementById('dadosSuma1').textContent = 'Suma: ' + (s1 > 0 ? s1 : '—');
+  document.getElementById('dadosSuma2').textContent = 'Suma: ' + (s2 > 0 ? s2 : '—');
 
+  const turnoD = (d.turno || 'J1') === 'J2' ? 'J2' : 'J1';
+  document.getElementById('dadosPanel1')?.classList.toggle('turno-ahora', !d.resultado && turnoD === 'J1');
+  document.getElementById('dadosPanel2')?.classList.toggle('turno-ahora', !d.resultado && turnoD === 'J2');
+
+  const turnoTxt = document.getElementById('dadosTurnoTxt');
+  const resEl = document.getElementById('dadosResultado');
+  const btnTirar = document.getElementById('btnTirarDados');
+
+  if (d.resultado) {
+    turnoTxt.textContent = 'Ronda ' + (d.ronda || 1) + ' finalizada.';
+    resEl.textContent = d.resultado;
+    resEl.style.display = 'block';
+    if (btnTirar) btnTirar.disabled = true;
+  } else {
+    resEl.style.display = 'none';
+    const quienTira = turnoD === 'J1' ? n1 : n2;
+    const puede = d.puede_tirar !== false;
+    turnoTxt.textContent = puede
+      ? ('Ronda ' + (d.ronda || 1) + ' · Turno de ' + quienTira + ' para tirar los dados.')
+      : ('Turno bloqueado · Esperando a ' + quienTira + '.');
+    if (btnTirar) btnTirar.disabled = !puede;
+  }
+}
+
+function renderizarLaterales() {
   const rankEl = document.getElementById('listaRanking');
   if (rankEl) {
     if (!Array.isArray(RANKING_DATOS) || RANKING_DATOS.length === 0) {
-      rankEl.innerHTML = '<li class="muted">Aún no hay victorias registradas esta semana.</li>';
+      rankEl.innerHTML = '<li class="muted">Aún no hay puntos esta semana. ¡Gana una partida para entrar al Top 10!</li>';
     } else {
+      const medallas = ['🥇', '🥈', '🥉'];
       rankEl.innerHTML = RANKING_DATOS.map((item, idx) => {
         const pos = idx + 1;
-        const topCls = pos === 1 ? ' top-1' : (pos === 2 ? ' top-2' : (pos === 3 ? ' top-3' : ''));
-        const medalla = pos === 1 ? '🥇' : (pos === 2 ? '🥈' : (pos === 3 ? '🥉' : '#' + pos));
-        const nombreSafe = String(item.apodo || 'Jugador').replace(/[<>&"]/g, '');
-        return '<li class="rank-item' + topCls + '">' +
-          '<span class="rank-jugador"><span class="rank-simbolo">' + medalla + '</span><span>' + nombreSafe + '</span></span>' +
-          '<span class="rank-metrica"><span class="muted">' + (item.victorias || 0) + ' v</span><span class="rank-pts">' + (item.puntos || 0) + ' pts</span></span>' +
-          '</li>';
+        const topClass = pos <= 3 ? (' top-' + pos) : '';
+        const simbolo = pos <= 3 ? medallas[idx] : ('#' + pos);
+        const ap = String(item.apodo || 'Jugador').replace(/[<>&]/g, '');
+        const pts = parseInt(item.puntos || 0, 10);
+        const vic = parseInt(item.victorias || 0, 10);
+        return '<li class="rank-item' + topClass + '">' +
+          '<span class="rank-jugador"><span class="rank-simbolo">' + simbolo + '</span>' + ap + '</span>' +
+          '<span class="rank-metrica"><span class="rank-pts">' + pts + ' pts</span><span class="muted">' + vic + ' v</span></span>' +
+        '</li>';
       }).join('');
     }
   }
 
   const histEl = document.getElementById('listaHistorial');
+  const hist = Array.isArray(ESTADO_SALA?.historial) ? ESTADO_SALA.historial : [];
   if (histEl) {
-    const hist = Array.isArray(s.historial) ? s.historial.slice().reverse() : [];
     if (hist.length === 0) {
-      histEl.innerHTML = '<li class="muted">Sin movimientos todavía.</li>';
+      histEl.innerHTML = '<li class="muted">Sin actividad reciente.</li>';
     } else {
-      const etiquetaJuego = NOMBRES_JUEGO_JS[juego] || 'Sala';
-      histEl.innerHTML = hist.map((linea) => {
-        const safe = String(linea).replace(/[<>&"]/g, '');
-        return '<li class="hist-item"><span class="hist-texto"><span class="hist-viñeta">▸</span><span>' + safe + '</span></span><span class="badge-juego">' + etiquetaJuego + '</span></li>';
+      const recientes = hist.slice(-8).reverse();
+      histEl.innerHTML = recientes.map((linea) => {
+        const txt = String(linea || '').replace(/[<>&]/g, '');
+        return '<li class="hist-item"><span class="hist-texto"><span class="hist-viñeta">▸</span>' + txt + '</span><span class="badge-juego">Sala</span></li>';
       }).join('');
     }
   }
+
+  const placa = document.getElementById('apuestaPlaca');
+  const inpAp = document.getElementById('inputApuesta');
+  const apuestaTxt = String(ESTADO_SALA?.apuesta || '');
+  if (placa) {
+    placa.textContent = apuestaTxt ? ('Reto activo: ' + apuestaTxt) : 'Sin reto fijado por ahora.';
+  }
+  if (inpAp && document.activeElement !== inpAp && inpAp.value !== apuestaTxt) {
+    inpAp.value = apuestaTxt;
+  }
 }
 
-// IA Guardiana: vigila errores, repara estado y mantiene Render despierto
-function iaGuardianaSanarEstado() {
-  try {
-    if (CODIGO_SALA && (!ESTADO_SALA || typeof ESTADO_SALA !== 'object')) {
-      sincronizarAhora(false);
-    }
-    if (!Array.isArray(RANKING_DATOS)) {
-      RANKING_DATOS = [];
-    }
-    const sync = document.getElementById('estadoSync');
-    if (sync && !sync.classList.contains('reconectando')) {
-      sync.textContent = 'IA Guardiana · En línea';
-    }
-  } catch (e) {}
+function renderizarTodo() {
+  if (!CODIGO_SALA || !ESTADO_SALA) return;
+  const juego = ESTADO_SALA.juego || 'triqui';
+  aplicarTemaJuego(juego);
+
+  const selJ = document.getElementById('selectJuego');
+  if (selJ && selJ.value !== juego) selJ.value = juego;
+
+  const titulo = document.getElementById('tituloJuego');
+  if (titulo) {
+    titulo.textContent = 'Sala ' + CODIGO_SALA + ' · ' + (NOMBRES_JUEGO_JS[juego] || 'Juego');
+  }
+
+  const mapaPaneles = {
+    triqui: 'panelTriqui',
+    ahorcado: 'panelAhorcado',
+    ppt: 'panelPpt',
+    dados: 'panelDados',
+    sopa: 'panelSopa',
+    bloques: 'panelBloques',
+    ajedrez: 'panelAjedrez',
+  };
+  for (const [clave, idPanel] of Object.entries(mapaPaneles)) {
+    const p = document.getElementById(idPanel);
+    if (p) p.style.display = clave === juego ? 'block' : 'none';
+  }
+
+  renderizarTriqui();
+  renderizarAhorcado();
+  renderizarPpt();
+  renderizarDados();
+  renderizarSopa();
+  renderizarBloques();
+  renderizarAjedrez();
+  renderizarLaterales();
 }
 
-function latidoRenderKeepAlive() {
-  fetch('?ping=1&_t=' + Date.now(), { cache: 'no-store' })
-    .then(() => {
-      const sync = document.getElementById('estadoSync');
-      if (sync) {
-        sync.textContent = 'IA Guardiana · En línea';
-        sync.classList.remove('reconectando');
-      }
-    })
-    .catch(() => {});
-}
-
-window.addEventListener('error', (ev) => {
-  ev.preventDefault?.();
-  iaGuardianaSanarEstado();
-  if (CODIGO_SALA) sincronizarAhora(false);
-});
-
-window.addEventListener('unhandledrejection', (ev) => {
-  ev.preventDefault?.();
-  iaGuardianaSanarEstado();
+document.addEventListener('keydown', (e) => {
+  if (!CODIGO_SALA || !ESTADO_SALA || ESTADO_SALA.juego !== 'bloques') return;
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); bloquesMover(-1, 0); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); bloquesMover(1, 0); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); bloquesMover(0, 1); }
+  else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') { e.preventDefault(); bloquesRotar(); }
+  else if (e.code === 'Space') { e.preventDefault(); bloquesBajarRapido(); }
 });
 
 (() => {
+  const uid = obtenerUid();
+  document.querySelectorAll('.campo-uid').forEach((el) => { el.value = uid; });
+  const apGuardado = obtenerApodoGuardado();
   const boxAp = document.getElementById('inputApodo');
-  const guardado = obtenerApodoGuardado();
-  if (boxAp && guardado) {
-    boxAp.value = guardado;
-  }
+  if (boxAp && apGuardado) boxAp.value = apGuardado;
+  document.querySelectorAll('.campo-apodo').forEach((el) => { el.value = apGuardado; });
+
+  actualizarOpcionModoInicio();
   aplicarPreferenciasVisuales();
-  if (CODIGO_SALA) {
-    renderizarTodo();
+
+  if (CODIGO_SALA && ESTADO_SALA) {
     asegurarLoopBloques();
-    sincronizarAhora(false);
-    setInterval(() => sincronizarAhora(false), 3000);
-  } else {
     renderizarTodo();
+    sincronizarAhora(false);
+    setInterval(() => {
+      if (!document.hidden) {
+        sincronizarAhora(false);
+      }
+    }, 2600);
   }
-  setInterval(iaGuardianaSanarEstado, 15000);
-  setInterval(latidoRenderKeepAlive, 300000);
 })();
 </script>
 </body>
