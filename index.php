@@ -2053,3407 +2053,1721 @@ $temaDiario = obtenerTemaDiarioYClima();
 $climaInfo = $temaDiario['climaInfo'];
 $promoExterna = cargarPromocionesYDirectorio();
 ?>
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Arena Multijugador — Juegos en Tiempo Real</title>
+  <title>Suite Unificada | Juegos, Retos y Comunidad</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg-a: #070d1b;
-      --bg-b: #0e1931;
-      --card: rgba(15, 24, 44, 0.72);
-      --card-elev: rgba(21, 34, 62, 0.78);
-      --line: rgba(148, 163, 184, 0.24);
-      --text: #f1f5f9;
-      --muted: #cbd5e1;
-      --accent: #38bdf8;
-      --accent-2: #a855f7;
-      --ok: #22c55e;
-      --amber: #f59e0b;
-      --danger: #ef4444;
-      --juego-halo: rgba(56, 189, 248, 0.14);
-      --juego-borde: rgba(56, 189, 248, 0.42);
+      --bg-main: #090e1a;
+      --bg-card: #111827;
+      --bg-card-soft: #162033;
+      --bg-input: #0b1220;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-accent: rgba(56, 189, 248, 0.45);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent-green: #22c55e;
+      --accent-green-hover: #16a34a;
+      --accent-pink: #f43f5e;
+      --accent-pink-hover: #e11d48;
+      --accent-amber: #f59e0b;
+      --accent-cyan: #38bdf8;
+      --accent-gold: #eab308;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 12px 30px rgba(0, 0, 0, 0.35);
     }
 
-    body.clima-despejado { --bg-a: #081529; --bg-b: #102a4c; }
-    body.clima-soleado { --bg-a: #181427; --bg-b: #2c1e3b; }
-    body.clima-bruma { --bg-a: #191329; --bg-b: #2c1c42; }
-    body.clima-noche { --bg-a: #050914; --bg-b: #0b1429; }
-
-    body.piel-esmeralda { --accent: #10b981; --accent-2: #06b6d4; }
-    body.piel-carmin { --accent: #f43f5e; --accent-2: #f59e0b; }
-
-    body.tema-triqui { --juego-halo: rgba(56, 189, 248, 0.14); --juego-borde: rgba(56, 189, 248, 0.45); }
-    body.tema-ahorcado { --juego-halo: rgba(245, 158, 11, 0.14); --juego-borde: rgba(245, 158, 11, 0.45); }
-    body.tema-ppt { --juego-halo: rgba(168, 85, 247, 0.14); --juego-borde: rgba(168, 85, 247, 0.45); }
-    body.tema-dados { --juego-halo: rgba(34, 197, 94, 0.14); --juego-borde: rgba(34, 197, 94, 0.45); }
-    body.tema-sopa { --juego-halo: rgba(236, 72, 153, 0.14); --juego-borde: rgba(236, 72, 153, 0.45); }
-    body.tema-bloques { --juego-halo: rgba(99, 102, 241, 0.15); --juego-borde: rgba(99, 102, 241, 0.48); }
-    body.tema-ajedrez { --juego-halo: rgba(20, 184, 166, 0.14); --juego-borde: rgba(20, 184, 166, 0.46); }
-
-    body.alto-contraste {
-      --card: rgba(8, 12, 22, 0.92);
-      --card-elev: rgba(14, 21, 38, 0.95);
-      --line: rgba(248, 250, 252, 0.42);
-      --muted: #e2e8f0;
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
-
-    * { box-sizing: border-box; }
 
     body {
-      margin: 0;
-      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-      color: var(--text);
-      background: linear-gradient(155deg, var(--bg-a), var(--bg-b));
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-primary);
       min-height: 100vh;
       overflow-x: hidden;
-      font-variant-numeric: tabular-nums;
-      -webkit-font-smoothing: antialiased;
+      position: relative;
+      line-height: 1.5;
     }
 
-    #lienzoEscenario {
+    /* Canvas del ecosistema de fondo (sapo cazador + bichos) */
+    #ecosystem-canvas {
       position: fixed;
       inset: 0;
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      height: 100vh;
       pointer-events: none;
       z-index: 0;
     }
 
-    .wrap {
+    .app-shell {
       position: relative;
-      z-index: 3;
-      max-width: 1180px;
+      z-index: 2;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 18px 16px 56px;
+      padding: 20px 16px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
     }
 
+    /* Barra superior y métricas de vistas */
     .topbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 12px 16px;
-      margin-bottom: 16px;
-      backdrop-filter: blur(6px);
+      gap: 14px;
+      background: rgba(17, 24, 39, 0.88);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      box-shadow: var(--shadow-card);
     }
 
-    .brand-group {
+    .brand-block {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      gap: 9px;
+      gap: 12px;
     }
 
-    .brand-emblem {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .brand-title {
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      display: grid;
+      place-items: center;
       font-weight: 800;
-      font-size: 1.08rem;
-      letter-spacing: -0.01em;
+      color: var(--accent-gold);
+      font-size: 1.1rem;
+      letter-spacing: -0.03em;
     }
 
-    .pill-creator, .pill-tema-dia, .pill-vistas, .sync-dot {
-      font-size: 0.76rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: rgba(15, 23, 42, 0.65);
-      color: #f8fafc;
+    .brand-title h1 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
     }
 
-    .sync-dot.reconectando {
-      border-color: rgba(245, 158, 11, 0.7);
-      color: #fde68a;
+    .brand-title p {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
     }
 
-    .card {
-      position: relative;
-      background: var(--card);
-      border: 1px solid var(--juego-borde);
-      border-radius: 18px;
-      padding: 18px;
-      margin-bottom: 16px;
-      backdrop-filter: blur(6px);
-      box-shadow: 0 12px 28px rgba(2, 6, 23, 0.28);
-      transition: border-color 0.25s ease, box-shadow 0.25s ease;
-      overflow: hidden;
-    }
-
-    .card.destello-impacto {
-      animation: destelloVictoria 0.55s ease;
-    }
-
-    @keyframes destelloVictoria {
-      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
-      100% { box-shadow: 0 12px 28px rgba(2, 6, 23, 0.28); }
-    }
-
-    #sapitoInicioOverlay {
-      position: absolute;
-      right: 18px;
-      bottom: 14px;
-      width: 68px;
-      height: 54px;
-      pointer-events: none;
-      z-index: 8;
-      opacity: 0;
-      transform: translateY(10px) scale(0.9);
-      transition: opacity 0.25s ease, transform 0.25s ease;
-      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
-    }
-
-    #sapitoInicioOverlay.visible {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-
-    .card-header {
+    .telemetry-group {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 14px;
+      gap: 10px;
     }
 
-    h1 { margin: 0 0 4px; font-size: 1.38rem; font-weight: 800; }
-    h2 { margin: 0 0 6px; font-size: 1.12rem; font-weight: 750; }
-    .muted { color: var(--muted); font-size: 0.88rem; }
-
-    .row {
+    .metric-pill {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.82rem;
     }
 
-    .subpanel {
-      background: var(--card-elev);
-      border: 1px solid var(--line);
-      border-radius: 14px;
+    .metric-pill .label {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .metric-pill .value {
+      color: var(--text-primary);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-pill.day-views .value {
+      color: var(--accent-cyan);
+    }
+
+    .metric-pill.month-views .value {
+      color: var(--accent-gold);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+      animation: pulseDot 2.2s infinite;
+    }
+
+    .status-dot.reconnecting {
+      background: var(--accent-amber);
+      box-shadow: 0 0 8px var(--accent-amber);
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    /* Paneles principales */
+    .panel {
+      background: rgba(17, 24, 39, 0.9);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .control-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg-card-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
       padding: 12px 14px;
-      margin-bottom: 14px;
     }
 
-    .input {
-      background: rgba(9, 15, 29, 0.78);
-      color: var(--text);
-      border: 1px solid var(--line);
-      border-radius: 10px;
+    .field-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 220px;
+    }
+
+    .field-group label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    select, input[type="text"] {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
       padding: 9px 12px;
-      font-size: 0.9rem;
+      font-family: inherit;
+      font-size: 0.88rem;
       outline: none;
+      transition: border-color 0.2s ease;
     }
 
-    .input:focus { border-color: var(--accent); }
+    select:focus, input[type="text"]:focus {
+      border-color: var(--accent-cyan);
+    }
 
     .btn {
-      border: 1px solid transparent;
-      border-radius: 10px;
-      padding: 9px 14px;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 9px 16px;
+      font-family: inherit;
       font-size: 0.88rem;
       font-weight: 700;
       cursor: pointer;
-      color: #fff;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
-    }
-
-    .btn:active:not(:disabled) { transform: scale(0.97); }
-    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
-    .btn-primary { background: linear-gradient(135deg, #0284c7, var(--accent)); color: #05111d; }
-    .btn-ok { background: linear-gradient(135deg, #16a34a, #22c55e); color: #04140a; }
-    .btn-amber { background: linear-gradient(135deg, #d97706, #f59e0b); color: #1a0f00; }
-    .btn-violet { background: linear-gradient(135deg, #7e22ce, #a855f7); }
-    .btn-pink { background: linear-gradient(135deg, #db2777, #ec4899); }
-    .btn-teal { background: linear-gradient(135deg, #0d9488, #14b8a6); color: #031614; }
-    .btn-sec { background: rgba(30, 41, 59, 0.78); border-color: var(--line); color: var(--text); }
-
-    .alert-err {
-      background: rgba(153, 27, 27, 0.88);
-      border: 1px solid rgba(248, 113, 113, 0.7);
-      color: #fef2f2;
-      padding: 11px 14px;
-      border-radius: 12px;
-      margin-bottom: 14px;
-      font-weight: 600;
-    }
-
-    .juegos-pizarra {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-    }
-
-    .juego-chip-card {
-      background: linear-gradient(160deg, rgba(15, 23, 42, 0.74), rgba(10, 17, 33, 0.62));
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .juego-chip-card.c-triqui { border-top: 3px solid #38bdf8; }
-    .juego-chip-card.c-ahorcado { border-top: 3px solid #f59e0b; }
-    .juego-chip-card.c-ppt { border-top: 3px solid #a855f7; }
-    .juego-chip-card.c-dados { border-top: 3px solid #22c55e; }
-    .juego-chip-card.c-sopa { border-top: 3px solid #ec4899; }
-    .juego-chip-card.c-bloques { border-top: 3px solid #6366f1; }
-    .juego-chip-card.c-ajedrez { border-top: 3px solid #14b8a6; }
-
-    .sello-ritmo {
-      align-self: flex-start;
-      margin-top: auto;
-      font-size: 0.74rem;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.16);
-      color: #f8fafc;
-    }
-
-    .directorio-box {
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--line);
-    }
-
-    .dir-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 11px;
-      margin-top: 10px;
-    }
-
-    .dir-card {
-      background: linear-gradient(145deg, rgba(15, 23, 42, 0.78), rgba(24, 36, 62, 0.64));
-      border: 1px solid rgba(250, 204, 21, 0.28);
-      border-left: 4px solid #f43f5e;
-      border-radius: 12px;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .dir-nombre { font-weight: 800; font-size: 1rem; color: #f8fafc; }
-    .dir-cat { font-size: 0.76rem; color: #fde68a; font-weight: 700; }
-    .dir-dato { font-size: 0.83rem; color: var(--muted); }
-
-    .promo-box {
-      margin-top: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-    }
-
-    .promo-item {
-      background: linear-gradient(125deg, rgba(245, 158, 11, 0.14), rgba(225, 29, 72, 0.12), rgba(15, 23, 42, 0.72));
-      border: 1px solid rgba(251, 191, 36, 0.42);
-      border-radius: 14px;
-      padding: 14px 16px;
-    }
-
-    .ad-tag {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      padding: 2px 9px;
-      border-radius: 999px;
-      background: rgba(251, 191, 36, 0.22);
-      color: #fde68a;
-      margin-bottom: 6px;
-    }
-
-    .promo-fila {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
-
-    .promo-media-grupo {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: flex-start;
-    }
-
-    .media-tarjeta {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      background: rgba(9, 15, 29, 0.72);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 6px 8px;
-    }
-
-    .media-rotulo {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: #fde68a;
-      max-width: 150px;
+      transition: transform 0.12s ease, background-color 0.2s ease, opacity 0.2s ease;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .promo-img {
-      width: 112px;
-      height: 76px;
-      object-fit: cover;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      cursor: zoom-in;
-    }
-
-    .promo-vid-box {
-      position: relative;
-      cursor: zoom-in;
-    }
-
-    .promo-vid {
-      width: 156px;
-      height: 88px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      background: #000;
-      display: block;
-      pointer-events: none;
-    }
-
-    .grid-main {
-      display: grid;
-      grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr);
-      gap: 16px;
-      align-items: start;
-    }
-
-    @media (max-width: 900px) {
-      .grid-main { grid-template-columns: 1fr; }
-    }
-
-    .badge-apertura {
-      font-size: 0.78rem;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.42);
-      color: #bae6fd;
-    }
-
-    .roles-bar {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .rol-card {
-      background: rgba(11, 18, 34, 0.76);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px 12px;
-    }
-
-    .rol-card.activo {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 1px var(--accent);
-    }
-
-    .relojes-infinito {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .reloj-bando {
-      background: rgba(11, 18, 34, 0.8);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-weight: 700;
-    }
-
-    .reloj-tiempo {
-      font-size: 1.15rem;
-      color: #7dd3fc;
-    }
-
-    .scoreboard {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .score-box {
-      background: linear-gradient(155deg, rgba(15, 23, 42, 0.78), rgba(11, 18, 34, 0.68));
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px;
-      text-align: center;
-    }
-
-    .score-box.j1 { border-bottom: 3px solid #38bdf8; }
-    .score-box.emp { border-bottom: 3px solid #facc15; }
-    .score-box.j2 { border-bottom: 3px solid #f472b6; }
-    .score-box .lbl { font-size: 0.78rem; color: var(--muted); }
-    .score-box .val { font-size: 1.4rem; font-weight: 800; margin-top: 2px; }
-
-    .aviso-turno {
-      text-align: center;
-      font-weight: 700;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(30, 41, 59, 0.72);
-      border: 1px solid var(--line);
-      margin-bottom: 12px;
-    }
-
-    .banner-estado {
-      text-align: center;
-      font-weight: 800;
-      padding: 11px 14px;
-      border-radius: 12px;
-      background: rgba(34, 197, 94, 0.2);
-      border: 1px solid rgba(34, 197, 94, 0.55);
-      color: #dcfce7;
-      margin-bottom: 12px;
-    }
-
-    .triqui-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      max-width: 360px;
-      margin: 0 auto;
-    }
-
-    .celda-t {
-      aspect-ratio: 1 / 1;
-      border-radius: 14px;
-      border: 1px solid var(--line);
-      background: rgba(11, 19, 36, 0.82);
-      color: var(--text);
-      font-size: 2.3rem;
-      font-weight: 900;
-      cursor: pointer;
-      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
-    }
-
-    .celda-t:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
-    .celda-t:disabled { cursor: default; }
-    .celda-t.ficha-x { color: #38bdf8; }
-    .celda-t.ficha-o { color: #f472b6; }
-    .celda-t.ganadora {
-      background: rgba(34, 197, 94, 0.24);
-      border-color: #4ade80;
-      box-shadow: 0 0 18px rgba(74, 222, 128, 0.35);
-    }
-
-    .ahorcado-stage {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      align-items: center;
-      margin-bottom: 12px;
-    }
-
-    .ahorcado-body-part {
-      display: none;
-      stroke: #f8fafc;
-      stroke-width: 3.5;
-      stroke-linecap: round;
-      fill: none;
-    }
-
-    .ahorcado-body-part.visible { display: inline; }
-
-    .amenaza-barra {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 5px;
-      margin: 8px 0 10px;
-      max-width: 240px;
-    }
-
-    .amenaza-seg {
-      height: 7px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.28);
-    }
-
-    .amenaza-seg.activa-leve { background: #f59e0b; }
-    .amenaza-seg.activa-alta { background: #ef4444; }
-
-    .palabra-slots {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
-      align-items: center;
-    }
-
-    .slot-let {
-      width: 30px;
-      height: 36px;
-      border-bottom: 3px solid var(--amber);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-weight: 800;
-      font-size: 1.1rem;
-    }
-
-    .slot-espacio { width: 14px; }
-
-    .letras-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
       gap: 6px;
     }
 
-    .btn-letra {
-      padding: 8px 0;
-      border-radius: 8px;
-      border: 1px solid var(--line);
-      background: rgba(15, 23, 42, 0.85);
-      color: var(--text);
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-green {
+      background: var(--accent-green);
+      color: #052e16;
+    }
+
+    .btn-green:hover {
+      background: var(--accent-green-hover);
+      color: #ffffff;
+    }
+
+    .btn-pink {
+      background: var(--accent-pink);
+      color: #ffffff;
+    }
+
+    .btn-pink:hover {
+      background: var(--accent-pink-hover);
+    }
+
+    .btn-amber {
+      background: var(--accent-amber);
+      color: #1c1917;
+    }
+
+    .btn-amber:hover {
+      background: #d97706;
+      color: #ffffff;
+    }
+
+    .btn-ghost {
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(148, 163, 184, 0.2);
+    }
+
+    /* Arena de juego */
+    .arena-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .arena-title-wrap h2 {
+      font-size: 1.1rem;
       font-weight: 700;
-      cursor: pointer;
     }
 
-    .btn-letra:disabled { opacity: 0.35; cursor: not-allowed; }
-    .btn-letra.acierto { background: rgba(34, 197, 94, 0.3); border-color: #4ade80; opacity: 1; }
-    .btn-letra.fallo { background: rgba(239, 68, 68, 0.3); border-color: #f87171; }
-
-    .ppt-btns {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 12px;
+    .arena-subtitle {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
     }
 
-    .btn-ppt {
-      padding: 16px 10px;
-      border-radius: 14px;
-      border: 1px solid rgba(168, 85, 247, 0.35);
-      background: linear-gradient(160deg, rgba(24, 34, 58, 0.92), rgba(12, 19, 36, 0.9));
-      color: var(--text);
-      font-size: 1.02rem;
-      font-weight: 800;
-      cursor: pointer;
+    .room-pill {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent-cyan);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .game-stage {
+      min-height: 360px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
-      transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-    }
-
-    .btn-ppt .ppt-emoji {
-      font-size: 2rem;
-      line-height: 1.1;
-    }
-
-    .btn-ppt:hover:not(:disabled) {
-      border-color: var(--accent-2);
-      transform: translateY(-2px);
-      box-shadow: 0 8px 18px rgba(168, 85, 247, 0.24);
-    }
-    .btn-ppt:disabled { opacity: 0.42; cursor: not-allowed; }
-
-    .dados-arena {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .dado-panel {
-      background: linear-gradient(155deg, rgba(16, 26, 48, 0.9), rgba(9, 15, 29, 0.86));
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 14px;
-      text-align: center;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .dado-panel.turno-ahora { border-color: #22c55e; box-shadow: 0 0 0 1px #22c55e, 0 10px 22px rgba(34, 197, 94, 0.18); }
-
-    .dados-par {
-      display: flex;
       justify-content: center;
-      gap: 14px;
-      margin: 12px 0;
+      gap: 18px;
     }
 
-    .dado-cubo {
-      width: 62px;
-      height: 62px;
-      border-radius: 14px;
-      background: linear-gradient(145deg, #ffffff, #e2e8f0);
-      color: #0f172a;
+    /* Triqui (3x3) */
+    .triqui-board {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      grid-template-rows: repeat(3, 1fr);
-      padding: 8px;
-      gap: 2px;
-      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-      border: 1px solid rgba(15, 23, 42, 0.25);
+      grid-template-columns: repeat(3, 96px);
+      grid-template-rows: repeat(3, 96px);
+      gap: 10px;
     }
 
-    .pip {
-      width: 10px;
-      height: 10px;
+    .triqui-cell {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      font-size: 2.3rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .triqui-cell:hover:not(:disabled) {
+      border-color: var(--accent-cyan);
+      background: #101b30;
+    }
+
+    .triqui-cell:disabled {
+      cursor: default;
+    }
+
+    .triqui-cell.x-mark { color: var(--accent-cyan); }
+    .triqui-cell.o-mark { color: var(--accent-pink); }
+
+    /* Conecta 4 */
+    .c4-board {
+      display: grid;
+      grid-template-columns: repeat(7, 44px);
+      gap: 6px;
+      background: #0d172a;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .c4-cell {
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
-      background: #0f172a;
-      align-self: center;
-      justify-self: center;
+      background: #060a12;
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.2s ease;
     }
 
-    .pip.off { opacity: 0; }
+    .c4-cell:hover {
+      border-color: var(--accent-cyan);
+    }
 
-    .sopa-layout {
+    .c4-cell.p1 {
+      background: var(--accent-pink);
+      box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    .c4-cell.p2 {
+      background: var(--accent-gold);
+      box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Memoria */
+    .memory-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(200px, 0.85fr);
-      gap: 14px;
-      align-items: start;
+      grid-template-columns: repeat(4, 76px);
+      gap: 10px;
     }
 
-    @media (max-width: 780px) {
-      .sopa-layout { grid-template-columns: 1fr; }
-    }
-
-    .sopa-grid {
+    .memory-card {
+      height: 76px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card-soft);
+      border: 1px solid var(--border-subtle);
+      font-size: 1.7rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      cursor: pointer;
       display: grid;
-      grid-template-columns: repeat(14, minmax(0, 1fr));
+      place-items: center;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+
+    .memory-card.flipped, .memory-card.matched {
+      background: #1e293b;
+      border-color: var(--accent-cyan);
+    }
+
+    .memory-card.matched {
+      border-color: var(--accent-green);
+      background: rgba(34, 197, 94, 0.14);
+    }
+
+    /* Sopa de Letras Infinita */
+    .wordsearch-layout {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 24px;
+      width: 100%;
+    }
+
+    .ws-grid {
+      display: grid;
+      grid-template-columns: repeat(14, 28px);
       gap: 3px;
+      background: var(--bg-input);
+      padding: 10px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      user-select: none;
       touch-action: none;
     }
 
-    .sopa-celda {
-      aspect-ratio: 1 / 1;
+    .ws-cell {
+      width: 28px;
+      height: 28px;
       border-radius: 6px;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      background: rgba(11, 18, 34, 0.84);
-      color: #f8fafc;
-      font-weight: 800;
+      background: rgba(30, 41, 59, 0.65);
+      color: var(--text-primary);
       font-size: 0.82rem;
-      cursor: pointer;
-      padding: 0;
-    }
-
-    .sopa-celda.seleccionada {
-      background: rgba(236, 72, 153, 0.48);
-      border-color: #f472b6;
-    }
-
-    .sopa-palabras-lista {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
-    }
-
-    .sopa-tag {
-      font-size: 0.78rem;
       font-weight: 700;
-      padding: 4px 8px;
-      border-radius: 8px;
-      background: rgba(30, 41, 59, 0.82);
-      border: 1px solid var(--line);
-    }
-
-    .sopa-tag.tachada {
-      text-decoration: line-through;
-      opacity: 0.6;
-      background: rgba(34, 197, 94, 0.24);
-      border-color: #4ade80;
-    }
-
-    .bloques-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 18px;
-      align-items: start;
-      justify-content: center;
-    }
-
-    .bloques-tablero {
       display: grid;
-      grid-template-columns: repeat(10, 26px);
-      grid-template-rows: repeat(16, 26px);
-      gap: 2px;
-      background: linear-gradient(180deg, rgba(6, 11, 23, 0.95), rgba(15, 23, 42, 0.95));
-      padding: 10px;
-      border-radius: 14px;
-      border: 1px solid rgba(99, 102, 241, 0.45);
-      box-shadow: inset 0 0 24px rgba(2, 6, 23, 0.75), 0 10px 24px rgba(2, 6, 23, 0.4);
+      place-items: center;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
     }
 
-    .bloque-celda {
-      width: 26px;
-      height: 26px;
-      border-radius: 5px;
-      background: rgba(30, 41, 59, 0.35);
-      box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.08);
+    .ws-cell.selected {
+      background: var(--accent-cyan);
+      color: #090e1a;
     }
 
-    .bloque-celda.c1 { background: linear-gradient(145deg, #7dd3fc, #0284c7); box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 0 8px rgba(56,189,248,0.35); }
-    .bloque-celda.c2 { background: linear-gradient(145deg, #fde047, #eab308); box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 0 8px rgba(250,204,21,0.35); }
-    .bloque-celda.c3 { background: linear-gradient(145deg, #d8b4fe, #9333ea); box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 0 8px rgba(168,85,247,0.35); }
-    .bloque-celda.c4 { background: linear-gradient(145deg, #86efac, #16a34a); box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 0 8px rgba(34,197,94,0.35); }
-    .bloque-celda.c5 { background: linear-gradient(145deg, #fda4af, #e11d48); box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 0 8px rgba(244,63,94,0.35); }
+    .ws-cell.found {
+      background: var(--accent-green);
+      color: #052e16;
+    }
 
-    .bloques-controles {
+    .ws-sidebar {
+      flex: 1 1 250px;
+      max-width: 340px;
+      background: var(--bg-card-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      max-width: 220px;
-      background: var(--card-elev);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 12px;
+      gap: 12px;
     }
 
-    .pad-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 48px);
-      gap: 6px;
-      justify-content: center;
-    }
-
-    .ajedrez-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      align-items: start;
-    }
-
-    .ajedrez-tablero {
-      display: grid;
-      grid-template-columns: repeat(8, minmax(0, 1fr));
-      width: 100%;
-      max-width: 400px;
-      aspect-ratio: 1 / 1;
-      border: 2px solid rgba(148, 163, 184, 0.45);
-      border-radius: 10px;
-      overflow: hidden;
-    }
-
-    .casilla-aj {
-      border: none;
-      padding: 0;
-      font-size: 1.75rem;
-      line-height: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      position: relative;
-    }
-
-    .casilla-aj.clara { background: #cbd5e1; }
-    .casilla-aj.oscura { background: #334155; }
-    .casilla-aj.pieza-blanca { color: #ffffff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
-    .casilla-aj.pieza-negra { color: #090d16; }
-    .casilla-aj.seleccionada { outline: 3px solid #facc15; outline-offset: -3px; }
-    .casilla-aj.destino-valido::after {
-      content: "";
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: rgba(16, 185, 129, 0.88);
-      box-shadow: 0 0 6px rgba(16, 185, 129, 0.9);
-    }
-    .casilla-aj.ultimo-mov { box-shadow: inset 0 0 0 3px rgba(56, 189, 248, 0.75); }
-    .casilla-aj.en-jaque { background: rgba(239, 68, 68, 0.85) !important; }
-    .casilla-aj.bloqueada-turno { cursor: not-allowed; }
-
-    .apuesta-placa {
-      background: rgba(11, 18, 34, 0.78);
-      border: 1px dashed rgba(245, 158, 11, 0.65);
-      border-radius: 12px;
-      padding: 10px 12px;
-      font-weight: 700;
-      color: #fde68a;
-    }
-
-    .rank-list, .hist-list {
-      list-style: none;
-      margin: 10px 0 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .rank-item, .hist-item {
+    .ws-meta {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      background: linear-gradient(135deg, rgba(15, 23, 42, 0.8), rgba(24, 34, 58, 0.66));
-      border: 1px solid var(--line);
-      border-left: 3px solid var(--accent);
-      border-radius: 11px;
-      padding: 9px 12px;
-      font-size: 0.86rem;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
     }
 
-    .rank-item.top-1 { border-color: rgba(250, 204, 21, 0.7); border-left-color: #facc15; background: linear-gradient(135deg, rgba(120, 53, 15, 0.34), rgba(15, 23, 42, 0.76)); }
-    .rank-item.top-2 { border-color: rgba(203, 213, 225, 0.65); border-left-color: #e2e8f0; }
-    .rank-item.top-3 { border-color: rgba(217, 119, 6, 0.65); border-left-color: #f59e0b; }
+    .ws-word-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      list-style: none;
+    }
 
-    .rank-jugador, .hist-texto {
-      display: inline-flex;
+    .ws-word-item {
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--text-primary);
+    }
+
+    .ws-word-item.found {
+      text-decoration: line-through;
+      color: var(--accent-green);
+      border-color: rgba(34, 197, 94, 0.4);
+      background: rgba(34, 197, 94, 0.08);
+    }
+
+    /* Comercios y proyectos destacados (SIN widgets ni sapos bugeados encima) */
+    .partners-header {
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 7px;
-      min-width: 0;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
     }
 
-    .rank-metrica { display: inline-flex; align-items: center; gap: 8px; }
-    .rank-pts { font-weight: 800; color: #fde047; }
-
-    .badge-juego {
-      font-size: 0.72rem;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(225, 29, 72, 0.22);
-      border: 1px solid rgba(244, 63, 94, 0.45);
-      color: #fecdd3;
-      white-space: nowrap;
+    .partners-header h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
     }
 
-    .lightbox-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 23, 0.9);
-      z-index: 60;
-      display: none;
+    .partners-header span {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .partners-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .partner-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: linear-gradient(135deg, rgba(22, 32, 51, 0.95), rgba(15, 23, 42, 0.95));
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--accent-pink);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      overflow: hidden;
+    }
+
+    .partner-info h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .partner-info p {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    .partner-media {
+      width: 74px;
+      height: 74px;
+      border-radius: var(--radius-sm);
+      background: #0b1220;
+      border: 1px solid var(--border-subtle);
+      display: flex;
       align-items: center;
       justify-content: center;
-      padding: 18px;
+      overflow: hidden;
+      flex-shrink: 0;
     }
 
-    .lightbox-overlay.abierto { display: flex; }
-
-    .lightbox-caja {
-      position: relative;
-      max-width: 820px;
+    .partner-media img {
       width: 100%;
-      background: #0f172a;
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 16px;
-      text-align: center;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
 
-    .lightbox-titulo {
-      font-weight: 800;
-      font-size: 1rem;
-      color: #fde68a;
-      margin-bottom: 10px;
-    }
-
-    .lightbox-img, .lightbox-vid {
-      max-width: 100%;
-      max-height: 72vh;
-      border-radius: 10px;
-      margin: 0 auto 10px;
-      display: none;
-    }
-
-    .lightbox-img.visible, .lightbox-vid.visible { display: block; }
-
-    .lightbox-cerrar {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      width: 34px;
-      height: 34px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: rgba(225, 29, 72, 0.85);
-      color: #fff;
-      font-weight: 800;
-      cursor: pointer;
-    }
-
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%) translateY(20px);
-      background: rgba(15, 23, 42, 0.96);
-      color: #f8fafc;
-      border: 1px solid var(--accent);
-      padding: 9px 16px;
-      border-radius: 999px;
-      font-size: 0.86rem;
-      font-weight: 700;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s ease, transform 0.2s ease;
-      z-index: 70;
-    }
-
-    .toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
+    @media (max-width: 640px) {
+      .ws-grid {
+        grid-template-columns: repeat(14, 21px);
+        gap: 2px;
+        padding: 6px;
+      }
+      .ws-cell {
+        width: 21px;
+        height: 21px;
+        font-size: 0.72rem;
+      }
+      .triqui-board {
+        grid-template-columns: repeat(3, 82px);
+        grid-template-rows: repeat(3, 82px);
+      }
+      .c4-board {
+        grid-template-columns: repeat(7, 36px);
+      }
+      .c4-cell {
+        width: 36px;
+        height: 36px;
+      }
     }
   </style>
 </head>
-<body class="<?= htmlspecialchars($temaDiario['bodyClass'] . ' tema-' . $juegoActivo, ENT_QUOTES, 'UTF-8') ?>">
-  <canvas id="lienzoEscenario" aria-hidden="true"></canvas>
+<body>
+  <!-- Ecosistema animado del fondo: sapo móvil que caza bichos (único sapo del sistema) -->
+  <canvas id="ecosystem-canvas" aria-hidden="true"></canvas>
 
-  <div class="wrap">
+  <div class="app-shell">
+    <!-- Barra superior con telemetría en vivo y vistas Diarias / Mensuales -->
     <header class="topbar">
-      <div class="brand-group">
-        <span class="brand-emblem" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
-            <defs>
-              <linearGradient id="logoArena" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#38bdf8" />
-                <stop offset="55%" stop-color="#e11d48" />
-                <stop offset="100%" stop-color="#facc15" />
-              </linearGradient>
-            </defs>
-            <polygon points="16,3 19.5,12.5 29,16 19.5,19.5 16,29 12.5,19.5 3,16 12.5,12.5" fill="url(#logoArena)" />
-            <circle cx="16" cy="16" r="3" fill="#080e1c" />
-          </svg>
-        </span>
-        <span class="brand-title">Arena Multijugador</span>
-        <span class="pill-creator">Creador: Stiven Cano</span>
-        <?php if ($mostrarInicio || !$salaActual): ?>
-          <span class="pill-tema-dia"><?= htmlspecialchars($temaDiario['franja'] . ' · ' . $climaInfo['etiqueta'] . ' · ' . $temaDiario['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
-        <?php endif; ?>
-        <span id="vistasMensualesBadge" class="pill-vistas">Vistas: <?= htmlspecialchars(formatearComparativaMensual($vistasMensuales), ENT_QUOTES, 'UTF-8') ?></span>
-        <span id="estadoSync" class="sync-dot">En línea</span>
+      <div class="brand-block">
+        <div class="brand-badge">SU</div>
+        <div class="brand-title">
+          <h1>Suite Unificada</h1>
+          <p>Juegos multijugador, retos infinitos y aliados locales</p>
+        </div>
       </div>
-      <div class="row">
-        <input id="inputApodo" class="input" type="text" maxlength="20" placeholder="Tu apodo" style="width:150px;"
-               onkeydown="if(event.key==='Enter') {event.preventDefault(); aplicarApodo();}" />
-        <select id="selectPielVisual" class="input" title="Estilo de acento visual" onchange="aplicarPielVisual()" style="padding: 9px 10px; font-size:0.82rem;">
-          <option value="defecto">Estilo: Arena</option>
-          <option value="esmeralda">Estilo: Esmeralda</option>
-          <option value="carmin">Estilo: Carmín</option>
-        </select>
-        <select id="selectMovBichos" class="input" title="Escenarios y fauna" onchange="aplicarPreferenciasVisuales()" style="padding: 9px 10px; font-size:0.82rem;">
-          <option value="normal">Escena: Viva</option>
-          <option value="suave">Escena: Suave</option>
-          <option value="apagado">Escena: Off</option>
-        </select>
-        <button type="button" id="btnContraste" class="btn btn-sec" style="padding: 9px 11px; font-size:0.82rem;" onclick="alternarContraste()">Contraste</button>
-        <?php if ($salaActual): ?>
-          <button type="button" class="btn btn-sec" onclick="aplicarApodo()">Aplicar apodo</button>
-          <a class="btn btn-sec" href="?inicio=1">Inicio</a>
-          <button type="button" class="btn btn-sec" onclick="copiarCodigo()">Sala <?= htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') ?></button>
-        <?php endif; ?>
+
+      <div class="telemetry-group">
+        <div class="metric-pill day-views" title="Vistas registradas en el día actual (reinicio diario a las 00:00)">
+          <span class="label">Vistas hoy:</span>
+          <span class="value" id="views-day">0</span>
+        </div>
+        <div class="metric-pill month-views" title="Vistas acumuladas del mes en curso (reinicio automático el día 1 de cada mes)">
+          <span class="label">Vistas del mes:</span>
+          <span class="value" id="views-month">0</span>
+        </div>
+        <div class="metric-pill" title="Estado de conexión con el servidor">
+          <span class="status-dot" id="server-dot"></span>
+          <span class="label" id="server-status-text">En línea</span>
+        </div>
       </div>
     </header>
 
-    <div id="avisoDinamico" class="alert-err" style="display: none;"></div>
-    <?php if ($errorMsg !== ''): ?>
-      <div class="alert-err"><?= htmlspecialchars($errorMsg, ENT_QUOTES, 'UTF-8') ?></div>
-    <?php endif; ?>
-
-    <?php if ($mostrarInicio || !$salaActual): ?>
-      <section class="card" id="tarjetaInicioPrincipal">
-        <h1>Crear o unirse a una sala multijugador</h1>
-        <p class="muted">Crea una sala con código corto o entra con un código existente para jugar en tiempo real con amigos o contra la IA.</p>
-
-        <div class="subpanel" style="margin-top:12px;">
-          <h2 style="margin-bottom:8px;">Juegos disponibles</h2>
-          <div class="juegos-pizarra">
-            <div class="juego-chip-card c-triqui">
-              <strong>Triqui</strong>
-              <span class="muted">Clásico 1v1, Reloj (2 min) y Vs IA con alternancia de quién abre.</span>
-              <span class="sello-ritmo">Partidas rápidas</span>
-            </div>
-            <div class="juego-chip-card c-ahorcado">
-              <strong>Ahorcado</strong>
-              <span class="muted">Propón palabra y pista o reta con palabra aleatoria / de la IA.</span>
-              <span class="sello-ritmo">Deducción en grupo</span>
-            </div>
-            <div class="juego-chip-card c-ppt">
-              <strong>Piedra, Papel o Tijera</strong>
-              <span class="muted">Duelo 1v1 o Vs IA con rotación de apertura y bloqueo por ronda.</span>
-              <span class="sello-ritmo">Reflejos rápidos</span>
-            </div>
-            <div class="juego-chip-card c-dados">
-              <strong>Dados Duelo</strong>
-              <span class="muted">Dos dados por turno, suma más alta gana y alternancia de apertura.</span>
-              <span class="sello-ritmo">Suerte y tensión</span>
-            </div>
-            <div class="juego-chip-card c-sopa">
-              <strong>Sopa de Letras (14×14)</strong>
-              <span class="muted">12 palabras ocultas con tachado instantáneo al completarlas.</span>
-              <span class="sello-ritmo">Reto súper difícil</span>
-            </div>
-            <div class="juego-chip-card c-bloques">
-              <strong>Cascada de Bloques</strong>
-              <span class="muted">Gira, acomoda y limpia líneas completas en la sala.</span>
-              <span class="sello-ritmo">Precisión y reflejos</span>
-            </div>
-            <div class="juego-chip-card c-ajedrez">
-              <strong>Ajedrez</strong>
-              <span class="muted">Jaque, jaque mate, ahogado, enroque, coronación y Vs IA.</span>
-              <span class="sello-ritmo">Estrategia completa</span>
-            </div>
-          </div>
+    <!-- Selector de juego y salas -->
+    <section class="panel control-bar" aria-label="Configuración de partida">
+      <div class="control-row">
+        <div class="field-group">
+          <label for="game-select">Juego:</label>
+          <select id="game-select">
+            <option value="triqui">Triqui</option>
+            <option value="conecta4">Conecta 4</option>
+            <option value="memoria">Memoria Rápida</option>
+            <option value="sopa">Sopa de Letras Infinita</option>
+          </select>
         </div>
 
-        <form method="post" class="subpanel" onsubmit="adjuntarUidYApodo(this)">
-          <input type="hidden" name="accion" value="crear_sala" />
-          <input type="hidden" name="uid" class="campo-uid" value="" />
-          <input type="hidden" name="apodo" class="campo-apodo" value="" />
-          <div class="row">
-            <label class="muted" for="juegoInicialSelect">Juego:</label>
-            <select id="juegoInicialSelect" name="juego_inicial" class="input" onchange="actualizarOpcionModoInicio()">
-              <?php foreach (NOMBRES_JUEGO as $k => $n): ?>
-                <option value="<?= htmlspecialchars($k, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($n, ENT_QUOTES, 'UTF-8') ?></option>
-              <?php endforeach; ?>
-            </select>
-            <span id="grupoOpcionModoInicio" class="row">
-              <label class="muted" for="opcionModoSelect">Opción de modo:</label>
-              <select id="opcionModoSelect" name="modo_inicial" class="input">
-                <?php foreach (NOMBRES_MODO_TRIQUI as $mk => $mn): ?>
-                  <option value="<?= htmlspecialchars($mk, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($mn, ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-              </select>
-            </span>
-            <button type="submit" class="btn btn-ok">Crear sala nueva</button>
-          </div>
-        </form>
-
-        <form method="post" class="subpanel" onsubmit="adjuntarUidYApodo(this)">
-          <input type="hidden" name="accion" value="entrar_codigo" />
-          <input type="hidden" name="uid" class="campo-uid" value="" />
-          <input type="hidden" name="apodo" class="campo-apodo" value="" />
-          <div class="row">
-            <input class="input" type="text" name="codigo_ingreso" maxlength="8" placeholder="Código de sala (ej. A7K3M)"
-                   style="text-transform:uppercase; width: 210px;" required />
-            <button type="submit" class="btn btn-primary">Entrar a sala</button>
-          </div>
-        </form>
-
-        <?php if (!empty($promoExterna['directorio'])): ?>
-          <div class="directorio-box">
-            <div class="row" style="justify-content:space-between;">
-              <h2>Comercios y proyectos destacados</h2>
-              <span class="muted">Enlaces y aliados de la comunidad</span>
-            </div>
-            <div class="dir-grid">
-              <?php foreach ($promoExterna['directorio'] as $negocio): ?>
-                <?php
-                $nomNeg = (string) ($negocio['nombre'] ?? '');
-                $catNeg = (string) ($negocio['categoria'] ?? '');
-                $dirNeg = (string) ($negocio['direccion'] ?? '');
-                $telNeg = (string) ($negocio['telefono'] ?? '');
-                $urlNeg = (string) ($negocio['enlace'] ?? '');
-                $urlSegura = ($urlNeg !== '' && preg_match('#^https?://#i', $urlNeg)) ? $urlNeg : '';
-                ?>
-                <div class="dir-card">
-                  <div class="dir-nombre"><?= htmlspecialchars($nomNeg, ENT_QUOTES, 'UTF-8') ?></div>
-                  <?php if ($catNeg !== ''): ?><span class="dir-cat"><?= htmlspecialchars($catNeg, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?>
-                  <?php if ($dirNeg !== ''): ?><div class="dir-dato"><?= htmlspecialchars($dirNeg, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-                  <?php if ($telNeg !== ''): ?><div class="dir-dato"><?= htmlspecialchars($telNeg, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-                  <?php if ($urlSegura !== ''): ?>
-                    <div style="margin-top:6px;">
-                      <a class="btn btn-amber" style="padding:6px 12px; font-size:0.8rem;" href="<?= htmlspecialchars($urlSegura, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">Visitar enlace</a>
-                    </div>
-                  <?php endif; ?>
-                </div>
-              <?php endforeach; ?>
-            </div>
-          </div>
-        <?php endif; ?>
-
-        <?php if (!empty($promoExterna['promociones'])): ?>
-          <div class="promo-box">
-            <?php foreach ($promoExterna['promociones'] as $promo): ?>
-              <?php
-              $insigniaP = (string) ($promo['insignia'] ?? '');
-              $tituloP = (string) ($promo['titulo'] ?? '');
-              $subtituloP = (string) ($promo['subtitulo'] ?? '');
-              $textoP = (string) ($promo['texto'] ?? '');
-              $urlP = (string) ($promo['url'] ?? '');
-              $ctaP = (string) ($promo['boton'] ?? '');
-              $mediaItemsP = is_array($promo['media_items'] ?? null) ? $promo['media_items'] : [];
-              $vidP = (string) ($promo['video'] ?? '');
-              $vidNombreP = (string) ($promo['video_nombre'] ?? 'Video promocional');
-              $urlSeguraP = ($urlP !== '' && preg_match('#^https?://#i', $urlP)) ? $urlP : '';
-              ?>
-              <div class="promo-item">
-                <?php if ($insigniaP !== ''): ?><span class="ad-tag"><?= htmlspecialchars($insigniaP, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?>
-                <div class="promo-fila">
-                  <div style="flex:1 1 240px;">
-                    <?php if ($tituloP !== ''): ?><div style="font-weight:800; font-size:1.03rem; margin-bottom:4px;"><?= htmlspecialchars($tituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-                    <?php if ($subtituloP !== ''): ?><div style="font-weight:700; font-size:0.88rem; color:#fde68a; margin-bottom:4px;"><?= htmlspecialchars($subtituloP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-                    <?php if ($textoP !== ''): ?><div class="muted"><?= htmlspecialchars($textoP, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
-                  </div>
-
-                  <?php if (!empty($mediaItemsP) || $vidP !== ''): ?>
-                    <div class="promo-media-grupo">
-                      <?php foreach ($mediaItemsP as $mItem): ?>
-                        <?php
-                        $srcM = (string) ($mItem['src'] ?? '');
-                        $nomM = (string) ($mItem['nombre'] ?? 'Imagen');
-                        if ($srcM === '') continue;
-                        ?>
-                        <div class="media-tarjeta">
-                          <span class="media-rotulo" title="<?= htmlspecialchars($nomM, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($nomM, ENT_QUOTES, 'UTF-8') ?></span>
-                          <img src="<?= htmlspecialchars($srcM, ENT_QUOTES, 'UTF-8') ?>"
-                               alt="<?= htmlspecialchars($nomM, ENT_QUOTES, 'UTF-8') ?>"
-                               class="promo-img"
-                               loading="lazy"
-                               onclick="abrirLightbox('imagen', this.src, <?= htmlspecialchars(json_encode($nomM, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)"
-                               onerror="this.closest('.media-tarjeta').style.display='none'" />
-                        </div>
-                      <?php endforeach; ?>
-
-                      <?php if ($vidP !== ''): ?>
-                        <div class="media-tarjeta">
-                          <span class="media-rotulo" title="<?= htmlspecialchars($vidNombreP, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($vidNombreP, ENT_QUOTES, 'UTF-8') ?></span>
-                          <div class="promo-vid-box" onclick="abrirLightbox('video', <?= htmlspecialchars(json_encode($vidP, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($vidNombreP, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)">
-                            <video src="<?= htmlspecialchars($vidP, ENT_QUOTES, 'UTF-8') ?>"
-                                   class="promo-vid"
-                                   muted
-                                   playsinline
-                                   preload="metadata"
-                                   onerror="this.closest('.media-tarjeta').style.display='none'"></video>
-                          </div>
-                        </div>
-                      <?php endif; ?>
-                    </div>
-                  <?php endif; ?>
-
-                  <?php if ($urlSeguraP !== ''): ?>
-                    <a class="btn btn-amber" href="<?= htmlspecialchars($urlSeguraP, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><?= htmlspecialchars($ctaP !== '' ? $ctaP : 'Ver promoción', ENT_QUOTES, 'UTF-8') ?></a>
-                  <?php endif; ?>
-                </div>
-              </div>
-            <?php endforeach; ?>
-          </div>
-        <?php endif; ?>
-
-        <div id="sapitoInicioOverlay" aria-hidden="true">
-          <svg viewBox="0 0 80 64" width="68" height="54" fill="none">
-            <ellipse cx="42" cy="40" rx="22" ry="15" fill="#22c55e" stroke="#14532d" stroke-width="2" />
-            <ellipse cx="42" cy="43" rx="13" ry="9" fill="#bbf7d0" opacity="0.85" />
-            <circle cx="29" cy="24" r="7.5" fill="#22c55e" stroke="#14532d" stroke-width="2" />
-            <circle cx="46" cy="24" r="7.5" fill="#22c55e" stroke="#14532d" stroke-width="2" />
-            <circle cx="29" cy="23" r="3.5" fill="#0f172a" />
-            <circle cx="46" cy="23" r="3.5" fill="#0f172a" />
-            <circle cx="28" cy="22" r="1.2" fill="#ffffff" />
-            <circle cx="45" cy="22" r="1.2" fill="#ffffff" />
-            <path d="M22 33 Q12 28 8 22" stroke="#f43f5e" stroke-width="3.2" stroke-linecap="round" />
-            <circle cx="8" cy="22" r="3" fill="#38bdf8" />
-          </svg>
-        </div>
-      </section>
-    <?php else: ?>
-      <div class="grid-main">
-        <div>
-          <section class="card" id="tarjetaJuegoPrincipal">
-            <div class="card-header">
-              <div>
-                <h1 id="tituloJuego">Sala <?= htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars(NOMBRES_JUEGO[$juegoActivo] ?? 'Triqui', ENT_QUOTES, 'UTF-8') ?></h1>
-                <div id="subtituloSala" class="muted">Comparte el código <strong><?= htmlspecialchars($codigoSala, ENT_QUOTES, 'UTF-8') ?></strong> para jugar juntos en tiempo real.</div>
-              </div>
-              <div class="row">
-                <button type="button" class="btn btn-sec" onclick="copiarEnlaceSala()">Copiar enlace</button>
-                <button type="button" class="btn btn-primary" onclick="sincronizarAhora(true, true)">Actualizar</button>
-              </div>
-            </div>
-
-            <div class="subpanel">
-              <div class="row" style="justify-content: space-between;">
-                <div class="row">
-                  <label class="muted" for="selectJuego">Cambiar juego:</label>
-                  <select id="selectJuego" class="input" onchange="cambiarJuego(this.value)">
-                    <?php foreach (NOMBRES_JUEGO as $jk => $jn): ?>
-                      <option value="<?= htmlspecialchars($jk, ENT_QUOTES, 'UTF-8') ?>" <?= $jk === $juegoActivo ? 'selected' : '' ?>><?= htmlspecialchars($jn, ENT_QUOTES, 'UTF-8') ?></option>
-                    <?php endforeach; ?>
-                  </select>
-                </div>
-                <div class="row">
-                  <span id="badgeApertura" class="badge-apertura">Abre: Jugador 1</span>
-                  <span id="badgeRacha" class="muted"></span>
-                </div>
-              </div>
-            </div>
-
-            <div id="panelTriqui" style="display:<?= $juegoActivo === 'triqui' ? 'block' : 'none' ?>;">
-              <div class="subpanel">
-                <div class="row" style="justify-content: space-between;">
-                  <div class="row">
-                    <label class="muted" for="selectModo">Opción de modo:</label>
-                    <select id="selectModo" class="input" onchange="cambiarModo(this.value)">
-                      <?php foreach (NOMBRES_MODO_TRIQUI as $mk => $mn): ?>
-                        <option value="<?= htmlspecialchars($mk, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($mn, ENT_QUOTES, 'UTF-8') ?></option>
-                      <?php endforeach; ?>
-                    </select>
-                    <select id="selectDificultad" class="input" style="display:none;" onchange="cambiarDificultad(this.value)">
-                      <option value="normal">IA Normal</option>
-                      <option value="dificil" selected>IA Difícil</option>
-                    </select>
-                  </div>
-                  <div class="row">
-                    <button type="button" class="btn btn-ok" onclick="reiniciarTriqui()">Siguiente ronda</button>
-                    <button type="button" class="btn btn-sec" onclick="liberarTriqui()">Liberar puestos</button>
-                  </div>
-                </div>
-                <div id="textoReglaModo" class="muted" style="margin-top:8px;"></div>
-              </div>
-
-              <div class="roles-bar" id="barraRolesTriqui">
-                <div id="rolCard1" class="rol-card">
-                  <div class="muted">Puesto 1</div>
-                  <strong id="rolNombre1">Jugador 1 (X)</strong>
-                </div>
-                <div id="rolCard2" class="rol-card">
-                  <div class="muted">Puesto 2</div>
-                  <strong id="rolNombre2">Jugador 2 (0)</strong>
-                </div>
-              </div>
-
-              <div class="relojes-infinito" id="relojesInfinito" style="display:none;">
-                <div id="relojBoxX" class="reloj-bando">
-                  <span>Reloj X</span>
-                  <span id="relojTiempoX" class="reloj-tiempo">02:00</span>
-                </div>
-                <div id="relojBoxO" class="reloj-bando">
-                  <span>Reloj 0</span>
-                  <span id="relojTiempoO" class="reloj-tiempo">02:00</span>
-                </div>
-              </div>
-
-              <div class="scoreboard">
-                <div class="score-box j1">
-                  <div class="lbl" id="lblScore1">Jugador 1 (X)</div>
-                  <div class="val" id="valScore1">0</div>
-                </div>
-                <div class="score-box emp">
-                  <div class="lbl">Empates</div>
-                  <div class="val" id="valEmpates">0</div>
-                </div>
-                <div class="score-box j2">
-                  <div class="lbl" id="lblScore2">Jugador 2 (0)</div>
-                  <div class="val" id="valScore2">0</div>
-                </div>
-              </div>
-
-              <div id="avisoTurno" class="aviso-turno">Cargando turno...</div>
-              <div id="bannerEstado" class="banner-estado" style="display:none;"></div>
-
-              <div class="triqui-grid" id="tableroTriqui">
-                <?php for ($i = 0; $i < 9; $i++): ?>
-                  <button type="button" class="celda-t" data-celda="<?= $i ?>" onclick="jugarCelda(<?= $i ?>)" aria-label="Casilla <?= $i + 1 ?>"></button>
-                <?php endfor; ?>
-              </div>
-            </div>
-
-            <div id="panelAhorcado" style="display:<?= $juegoActivo === 'ahorcado' ? 'block' : 'none' ?>;">
-              <div class="subpanel">
-                <div class="row" style="justify-content: space-between;">
-                  <strong id="ahEstadoTexto">Ahorcado · Deducción en grupo</strong>
-                  <div class="row">
-                    <button type="button" class="btn btn-amber" onclick="ahorcadoAleatoria()">Palabra aleatoria</button>
-                    <button type="button" class="btn btn-violet" onclick="ahorcadoIaInicia()">Reto de la IA</button>
-                  </div>
-                </div>
-                <div class="row" style="margin-top:10px;">
-                  <input id="ahPalabraInput" class="input" type="text" maxlength="24" placeholder="Palabra secreta (3-24 letras)" style="flex:1 1 180px;" />
-                  <input id="ahPistaInput" class="input" type="text" maxlength="60" placeholder="Pista opcional" style="flex:1 1 160px;" />
-                  <button type="button" class="btn btn-ok" onclick="ahorcadoDefinir()">Iniciar palabra</button>
-                </div>
-              </div>
-
-              <div class="ahorcado-stage">
-                <svg viewBox="0 0 140 150" width="120" height="130" aria-hidden="true">
-                  <line x1="16" y1="138" x2="90" y2="138" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" />
-                  <line x1="42" y1="138" x2="42" y2="16" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" />
-                  <line x1="42" y1="16" x2="96" y2="16" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" />
-                  <line x1="96" y1="16" x2="96" y2="36" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
-                  <circle id="ahPart0" class="ahorcado-body-part" cx="96" cy="48" r="12" />
-                  <line id="ahPart1" class="ahorcado-body-part" x1="96" y1="60" x2="96" y2="94" />
-                  <line id="ahPart2" class="ahorcado-body-part" x1="96" y1="70" x2="76" y2="86" />
-                  <line id="ahPart3" class="ahorcado-body-part" x1="96" y1="70" x2="116" y2="86" />
-                  <line id="ahPart4" class="ahorcado-body-part" x1="96" y1="94" x2="78" y2="120" />
-                  <line id="ahPart5" class="ahorcado-body-part" x1="96" y1="94" x2="114" y2="120" />
-                </svg>
-                <div style="flex:1 1 220px;">
-                  <div id="ahMeta" class="muted">Sin partida activa.</div>
-                  <div id="ahPista" style="margin-top:4px;font-weight:700;color:#fde68a;"></div>
-                  <div class="amenaza-barra" aria-hidden="true">
-                    <?php for ($s = 0; $s < 6; $s++): ?>
-                      <span id="ahSeg<?= $s ?>" class="amenaza-seg"></span>
-                    <?php endfor; ?>
-                  </div>
-                  <div id="ahSlots" class="palabra-slots"></div>
-                  <div id="ahResultado" class="banner-estado" style="display:none; margin-top:8px;"></div>
-                </div>
-              </div>
-              <div id="ahTeclado" class="letras-grid"></div>
-            </div>
-
-            <div id="panelPpt" style="display:<?= $juegoActivo === 'ppt' ? 'block' : 'none' ?>;">
-              <div class="subpanel">
-                <div class="row" style="justify-content: space-between;">
-                  <div class="row">
-                    <span class="muted">Opción de modo:</span>
-                    <button type="button" id="btnPptModo1v1" class="btn btn-primary" onclick="pptSetModo('clasico')">1 vs 1</button>
-                    <button type="button" id="btnPptModoIa" class="btn btn-sec" onclick="pptSetModo('ia')">Vs IA</button>
-                  </div>
-                  <div class="row">
-                    <button type="button" class="btn btn-ok" onclick="pptSiguienteRonda()">Siguiente ronda</button>
-                    <button type="button" class="btn btn-sec" onclick="pptLimpiar()">Limpiar puestos</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="scoreboard">
-                <div class="score-box j1">
-                  <div class="lbl" id="pptLbl1">Jugador 1</div>
-                  <div class="val" id="pptVal1">0</div>
-                </div>
-                <div class="score-box emp">
-                  <div class="lbl">Empates</div>
-                  <div class="val" id="pptValEmp">0</div>
-                </div>
-                <div class="score-box j2">
-                  <div class="lbl" id="pptLbl2">Jugador 2</div>
-                  <div class="val" id="pptVal2">0</div>
-                </div>
-              </div>
-
-              <div id="pptEstado" class="aviso-turno">Elige piedra, papel o tijera.</div>
-              <div class="ppt-btns">
-                <button type="button" class="btn-ppt" id="btnPptPiedra" onclick="pptElegir('piedra')"><span class="ppt-emoji" aria-hidden="true">🪨</span><span>Piedra</span></button>
-                <button type="button" class="btn-ppt" id="btnPptPapel" onclick="pptElegir('papel')"><span class="ppt-emoji" aria-hidden="true">📄</span><span>Papel</span></button>
-                <button type="button" class="btn-ppt" id="btnPptTijera" onclick="pptElegir('tijera')"><span class="ppt-emoji" aria-hidden="true">✂️</span><span>Tijera</span></button>
-              </div>
-              <div id="pptResultado" class="banner-estado" style="display:none;"></div>
-            </div>
-
-            <div id="panelDados" style="display:<?= $juegoActivo === 'dados' ? 'block' : 'none' ?>;">
-              <div class="subpanel">
-                <div class="row" style="justify-content: space-between;">
-                  <div class="row">
-                    <span class="muted">Opción de modo:</span>
-                    <button type="button" id="btnDadosModo1v1" class="btn btn-primary" onclick="dadosSetModo('clasico')">1 vs 1</button>
-                    <button type="button" id="btnDadosModoIa" class="btn btn-sec" onclick="dadosSetModo('ia')">Vs IA</button>
-                  </div>
-                  <div class="row">
-                    <button type="button" class="btn btn-ok" onclick="dadosSiguienteRonda()">Siguiente ronda</button>
-                    <button type="button" class="btn btn-sec" onclick="dadosLimpiar()">Limpiar puestos</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="scoreboard">
-                <div class="score-box j1">
-                  <div class="lbl" id="dadosLbl1">Jugador 1</div>
-                  <div class="val" id="dadosVal1">0</div>
-                </div>
-                <div class="score-box emp">
-                  <div class="lbl">Empates</div>
-                  <div class="val" id="dadosValEmp">0</div>
-                </div>
-                <div class="score-box j2">
-                  <div class="lbl" id="dadosLbl2">Jugador 2</div>
-                  <div class="val" id="dadosVal2">0</div>
-                </div>
-              </div>
-
-              <div id="dadosTurnoTxt" class="aviso-turno">Tira los dos dados para sumar puntos.</div>
-              <div class="dados-arena">
-                <div id="dadosPanel1" class="dado-panel panel-j1">
-                  <strong id="dadosNom1">Jugador 1</strong>
-                  <div class="dados-par">
-                    <div id="dado1A" class="dado-cubo dado-j1"></div>
-                    <div id="dado1B" class="dado-cubo dado-j1"></div>
-                  </div>
-                  <div id="dadosSuma1" class="muted">Suma: —</div>
-                </div>
-                <div id="dadosPanel2" class="dado-panel panel-j2">
-                  <strong id="dadosNom2">Jugador 2</strong>
-                  <div class="dados-par">
-                    <div id="dado2A" class="dado-cubo dado-j2"></div>
-                    <div id="dado2B" class="dado-cubo dado-j2"></div>
-                  </div>
-                  <div id="dadosSuma2" class="muted">Suma: —</div>
-                </div>
-              </div>
-              <div class="row" style="justify-content:center; margin-top:10px;">
-                <button type="button" id="btnTirarDados" class="btn btn-ok" onclick="dadosTirar()">🎲 Tirar dados</button>
-              </div>
-              <div id="dadosResultado" class="banner-estado" style="display:none; margin-top:10px;"></div>
-            </div>
-
-            <div id="panelSopa" style="display:<?= $juegoActivo === 'sopa' ? 'block' : 'none' ?>;">
-              <div class="subpanel">
-                <div class="row" style="justify-content: space-between;">
-                  <div class="row">
-                    <button type="button" id="btnSopaSolo" class="btn btn-pink" onclick="sopaSetModo('solo')">Modo Libre</button>
-                    <button type="button" id="btnSopaMulti" class="btn btn-sec" onclick="sopaSetModo('multi')">Por turnos</button>
-                    <button type="button" class="btn btn-sec" onclick="sopaUnirseTurno()">Anotarme</button>
-                    <button type="button" class="btn btn-sec" onclick="sopaPasarTurno()">Pasar turno</button>
-                  </div>
-                  <button type="button" class="btn btn-ok" onclick="sopaNuevaRonda()">Nueva ronda</button>
-                </div>
-                <div id="sopaTurnoInfo" class="muted" style="margin-top:8px;">Tablero 14×14 · Marca las letras de cada palabra y se tachará al instante.</div>
-              </div>
-              <div class="sopa-layout">
-                <div id="sopaGrid" class="sopa-grid"></div>
-                <div class="subpanel" style="margin-bottom:0;">
-                  <strong>12 Palabras objetivo</strong>
-                  <div id="sopaPalabras" class="sopa-palabras-lista"></div>
-                  <div class="row" style="margin-top:10px;">
-                    <button type="button" class="btn btn-sec" onclick="sopaLimpiarSeleccion()">Limpiar selección</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div id="panelBloques" style="display:<?= $juegoActivo === 'bloques' ? 'block' : 'none' ?>;">
-              <div class="subpanel">
-                <div class="row" style="justify-content: space-between;">
-                  <div>
-                    <strong>Cascada de Bloques · Ritmo continuo</strong>
-                    <div id="bloquesStats" class="muted">Puntos: 0 · Líneas: 0</div>
-                  </div>
-                  <div class="row">
-                    <button type="button" class="btn btn-ok" onclick="bloquesReiniciar()">Reiniciar tablero</button>
-                    <button type="button" class="btn btn-sec" onclick="bloquesPausar()">Pausar / Reanudar</button>
-                  </div>
-                </div>
-              </div>
-              <div class="bloques-wrap">
-                <div id="bloquesTablero" class="bloques-tablero"></div>
-                <div class="bloques-controles">
-                  <div style="font-weight:700; font-size:0.88rem; text-align:center;">Controles de pieza</div>
-                  <div class="pad-grid">
-                    <span></span>
-                    <button type="button" class="btn btn-sec" onclick="bloquesRotar()">↻</button>
-                    <span></span>
-                    <button type="button" class="btn btn-sec" onclick="bloquesMover(-1, 0)">←</button>
-                    <button type="button" class="btn btn-amber" onclick="bloquesBajarRapido()">↓</button>
-                    <button type="button" class="btn btn-sec" onclick="bloquesMover(1, 0)">→</button>
-                  </div>
-                  <div class="muted">Teclado: ←/→ mover, ↑/W rotar, ↓ bajar, Espacio caída rápida.</div>
-                </div>
-              </div>
-            </div>
-
-            <div id="panelAjedrez" style="display:<?= $juegoActivo === 'ajedrez' ? 'block' : 'none' ?>;">
-              <div class="subpanel">
-                <div class="row" style="justify-content: space-between;">
-                  <div class="row">
-                    <span class="muted">Opción de modo:</span>
-                    <button type="button" id="btnAjModo1v1" class="btn btn-teal" onclick="ajedrezSetModo('1v1')">1 vs 1</button>
-                    <button type="button" id="btnAjModoIa" class="btn btn-sec" onclick="ajedrezSetModo('ia')">Vs IA</button>
-                  </div>
-                  <button type="button" class="btn btn-sec" onclick="ajedrezReiniciar()">Reiniciar partida</button>
-                </div>
-                <div style="margin-top:8px;">
-                  <strong id="ajedrezTurnoTxt">Turno de Blancas</strong>
-                  <div id="ajedrezEstadoTxt" class="muted">Jaque, jaque mate, ahogado, enroque y coronación activos.</div>
-                </div>
-              </div>
-
-              <div id="ajedrezBannerFin" class="banner-estado" style="display:none;"></div>
-              <div class="ajedrez-wrap">
-                <div id="ajedrezTablero" class="ajedrez-tablero"></div>
-                <div class="subpanel" style="flex:1 1 200px; margin-bottom:0;">
-                  <strong>Estado de partida</strong>
-                  <div id="ajedrezJugadores" class="muted" style="margin-top:6px;">Blancas: Jugador 1 · Negras: Jugador 2</div>
-                  <div id="ajedrezJaqueTxt" style="margin-top:6px;font-weight:700;color:#fde68a;"></div>
-                  <div id="ajedrezResumen" class="muted" style="margin-top:6px;">Movimientos: 0 · Último: —</div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="card">
-            <h2>Reto o apuesta de la sala</h2>
-            <p class="muted">Acuerden una prenda, revancha o reto amistoso para esta sala.</p>
-            <div id="apuestaPlaca" class="apuesta-placa" style="margin-bottom:10px;">Sin reto fijado por ahora.</div>
-            <div class="row">
-              <input id="inputApuesta" class="input" type="text" maxlength="120" placeholder="Ej. El perdedor invita un tinto o juega otra ronda" style="flex:1 1 220px;"
-                     onkeydown="if(event.key==='Enter') {event.preventDefault(); guardarApuesta();}" />
-              <button type="button" class="btn btn-amber" onclick="guardarApuesta()">Guardar reto</button>
-              <button type="button" class="btn btn-sec" onclick="limpiarApuesta()">Limpiar</button>
-            </div>
-          </section>
+        <div class="field-group">
+          <label for="mode-select">Opción de modo:</label>
+          <select id="mode-select">
+            <option value="1v1">Clásico 1 vs 1</option>
+            <option value="ai">Contra IA</option>
+          </select>
         </div>
 
-        <div>
-          <section class="card">
-            <h2>Ranking semanal (Top 10)</h2>
-            <p class="muted">Puntos acumulados esta semana (se reinicia cada lunes).</p>
-            <ul id="listaRanking" class="rank-list"></ul>
-          </section>
+        <button type="button" class="btn btn-green" id="btn-create-room">Crear sala nueva</button>
+      </div>
 
-          <section class="card">
-            <h2>Actividad de la sala</h2>
-            <p class="muted">Últimos movimientos y eventos sincronizados.</p>
-            <ul id="listaHistorial" class="hist-list"></ul>
-          </section>
+      <div class="control-row">
+        <div class="field-group">
+          <input type="text" id="room-code-input" maxlength="8" placeholder="CÓDIGO DE SALA (EJ. A7K9)" aria-label="Código de sala" />
+        </div>
+        <button type="button" class="btn btn-pink" id="btn-join-room">Entrar a sala</button>
+      </div>
+    </section>
+
+    <!-- Escenario principal del juego activo -->
+    <main class="panel" aria-live="polite">
+      <div class="arena-header">
+        <div class="arena-title-wrap">
+          <h2 id="arena-game-title">Triqui — Clásico 1 vs 1</h2>
+          <p class="arena-subtitle" id="arena-status">Turno de X. Selecciona una casilla para comenzar.</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="room-pill" id="active-room-badge">SALA LOCAL</span>
+          <button type="button" class="btn btn-ghost" id="btn-reset-game">Reiniciar</button>
         </div>
       </div>
-    <?php endif; ?>
+
+      <div class="game-stage" id="game-stage"></div>
+    </main>
+
+    <!-- Comercios y proyectos destacados (limpio y sin superposiciones) -->
+    <section class="panel" aria-label="Comercios y proyectos destacados">
+      <div class="partners-header">
+        <h2>Comercios y proyectos destacados</h2>
+        <span>Enlaces y aliados de la comunidad</span>
+      </div>
+      <div class="partners-grid" id="partners-container"></div>
+    </section>
   </div>
 
-  <div id="lightboxModal" class="lightbox-overlay" role="dialog" aria-modal="true" aria-label="Vista ampliada"
-       onclick="if(event.target===this) cerrarLightbox()">
-    <div class="lightbox-caja">
-      <button type="button" class="lightbox-cerrar" onclick="cerrarLightbox()" aria-label="Cerrar">X</button>
-      <div id="lightboxTitulo" class="lightbox-titulo"></div>
-      <img id="lightboxImg" src="" alt="" class="lightbox-img" />
-      <video id="lightboxVid" src="" class="lightbox-vid" controls playsinline></video>
-      <div id="lightboxCaption" class="muted"></div>
-    </div>
-  </div>
+  <!-- Service Worker inline para mantener latido en segundo plano incluso con pestaña inactiva -->
+  <script id="keepalive-sw-code" type="text/plain">
+    const PING_INTERVAL_MS = 240000; // 4 minutos (muy por debajo del límite de 15 min de Render)
 
-  <div id="toast" class="toast"></div>
-
-  <script>
-    const CODIGO_SALA = <?= json_encode($codigoSala, JSON_UNESCAPED_UNICODE) ?>;
-    const SERVER_UID = <?= json_encode($serverUid, JSON_UNESCAPED_UNICODE) ?>;
-    let ESTADO_SALA = <?= json_encode($estadoInicial, JSON_UNESCAPED_UNICODE) ?>;
-    let RANKING_DATOS = <?= json_encode($top10Semanal, JSON_UNESCAPED_UNICODE) ?>;
-    const NOMBRES_JUEGO_JS = <?= json_encode(NOMBRES_JUEGO, JSON_UNESCAPED_UNICODE) ?>;
-    const NOMBRES_MODO_JS = <?= json_encode(NOMBRES_MODO_TRIQUI, JSON_UNESCAPED_UNICODE) ?>;
-    const REGLAS_MODO_JS = <?= json_encode(REGLAS_MODO_TRIQUI, JSON_UNESCAPED_UNICODE) ?>;
-
-    let PETICION_EN_VUELO = false;
-    let REV_ACTUAL = Number(ESTADO_SALA?.rev || 0);
-    let ULTIMA_FIRMA_ESTADO = '';
-
-    function actualizarOpcionModoInicio() {
-      const jSel = document.getElementById('juegoInicialSelect');
-      const grupo = document.getElementById('grupoOpcionModoInicio');
-      const mSel = document.getElementById('opcionModoSelect');
-      if (!jSel || !mSel) return;
-      const j = jSel.value;
-      if (grupo) grupo.style.display = 'inline-flex';
-      let opciones = [];
-      if (j === 'triqui') {
-        opciones = [
-          ['clasico', 'Clásico 1 vs 1'],
-          ['infinito', 'Reloj (2 min por bando)'],
-          ['ia', 'Vs IA'],
-        ];
-      } else if (j === 'ppt' || j === 'dados' || j === 'ajedrez') {
-        opciones = [
-          ['clasico', 'Duelo 1 vs 1'],
-          ['ia', 'Duelo vs IA'],
-        ];
-      } else if (j === 'sopa') {
-        opciones = [
-          ['clasico', 'Modo Libre (14x14)'],
-          ['ia', 'Por Turnos en Sala'],
-        ];
-      } else if (j === 'ahorcado') {
-        opciones = [
-          ['clasico', 'Palabra Propia o Aleatoria'],
-          ['ia', 'Reto de la IA'],
-        ];
-      } else {
-        opciones = [
-          ['clasico', 'Ritmo Continuo'],
-        ];
-      }
-      mSel.innerHTML = opciones.map(([val, lbl]) => '<option value="' + val + '">' + lbl + '</option>').join('');
-    }
-
-    function obtenerUid() {
+    async function pingOrigin() {
       try {
-        let u = window.localStorage.getItem('jg_uid_v1') || '';
-        if (!/^[a-f0-9]{16,24}$/.test(u)) {
-          u = /^[a-f0-9]{16,24}$/.test(SERVER_UID)
-            ? SERVER_UID
-            : (Math.random().toString(16).slice(2, 14) + Math.random().toString(16).slice(2, 14)).slice(0, 24);
-        }
-        window.localStorage.setItem('jg_uid_v1', u);
-        return u;
-      } catch (e) {
-        return SERVER_UID || '1234567890abcdef12345678';
+        const url = self.location.origin + '/health?sw=1&t=' + Date.now();
+        await fetch(url, { method: 'GET', cache: 'no-store', keepalive: true });
+      } catch (err) {
+        // Reintento silencioso en el próximo ciclo
       }
     }
 
-    function obtenerApodoGuardado() {
-      try {
-        return (window.localStorage.getItem('jg_apodo_v1') || '').trim().slice(0, 20);
-      } catch (e) {
-        return '';
-      }
-    }
-
-    function guardarApodoLocal(ap) {
-      try {
-        window.localStorage.setItem('jg_apodo_v1', (ap || '').trim().slice(0, 20));
-      } catch (e) {}
-    }
-
-    function adjuntarUidYApodo(form) {
-      if (!form) return;
-      const uidInput = form.querySelector('.campo-uid');
-      const apInput = form.querySelector('.campo-apodo');
-      const boxAp = document.getElementById('inputApodo');
-      const ap = (boxAp ? boxAp.value : obtenerApodoGuardado()).trim().slice(0, 20);
-      if (ap) guardarApodoLocal(ap);
-      if (uidInput) uidInput.value = obtenerUid();
-      if (apInput) apInput.value = ap || 'Jugador';
-    }
-
-    function mostrarToast(msg) {
-      const t = document.getElementById('toast');
-      if (!t) return;
-      t.textContent = msg;
-      t.classList.add('show');
-      clearTimeout(mostrarToast._timer);
-      mostrarToast._timer = setTimeout(() => t.classList.remove('show'), 2300);
-    }
-
-    function mostrarError(msg) {
-      const box = document.getElementById('avisoDinamico');
-      if (!box) return;
-      if (!msg) {
-        box.style.display = 'none';
-        box.textContent = '';
-        return;
-      }
-      box.textContent = msg;
-      box.style.display = 'block';
-      clearTimeout(mostrarError._timer);
-      mostrarError._timer = setTimeout(() => {
-        box.style.display = 'none';
-      }, 4500);
-    }
-
-    function pulsoImpactoVisual() {
-      const card = document.getElementById('tarjetaJuegoPrincipal');
-      if (!card) return;
-      card.classList.remove('destello-impacto');
-      void card.offsetWidth;
-      card.classList.add('destello-impacto');
-    }
-
-    function abrirLightbox(tipo, src, caption) {
-      const modal = document.getElementById('lightboxModal');
-      const img = document.getElementById('lightboxImg');
-      const vid = document.getElementById('lightboxVid');
-      const tit = document.getElementById('lightboxTitulo');
-      const cap = document.getElementById('lightboxCaption');
-      if (!modal || !src) return;
-
-      if (tit) tit.textContent = caption || (tipo === 'video' ? 'Video' : 'Imagen');
-      if (cap) cap.textContent = caption || '';
-
-      if (img) {
-        img.classList.remove('visible');
-        img.src = '';
-      }
-      if (vid) {
-        vid.pause();
-        vid.classList.remove('visible');
-        vid.src = '';
-      }
-
-      if (tipo === 'video' && vid) {
-        vid.src = src;
-        vid.classList.add('visible');
-        vid.play().catch(() => {});
-      } else if (img) {
-        img.src = src;
-        img.alt = caption || 'Imagen ampliada';
-        img.classList.add('visible');
-      }
-
-      modal.classList.add('abierto');
-    }
-
-    function cerrarLightbox() {
-      const modal = document.getElementById('lightboxModal');
-      const img = document.getElementById('lightboxImg');
-      const vid = document.getElementById('lightboxVid');
-      if (!modal) return;
-      modal.classList.remove('abierto');
-      if (img) {
-        img.src = '';
-        img.classList.remove('visible');
-      }
-      if (vid) {
-        vid.pause();
-        vid.src = '';
-        vid.classList.remove('visible');
-      }
-    }
-
-    function aplicarPreferenciasVisuales() {
-      const sel = document.getElementById('selectMovBichos');
-      const val = sel ? sel.value : 'normal';
-      ESCENA_VIVA.modo = val;
-      try {
-        window.localStorage.setItem('jg_ambiente_v1', val);
-      } catch (e) {}
-    }
-
-    function aplicarPielVisual() {
-      const sel = document.getElementById('selectPielVisual');
-      const val = sel ? sel.value : 'defecto';
-      document.body.classList.remove('piel-esmeralda', 'piel-carmin');
-      if (val === 'esmeralda') document.body.classList.add('piel-esmeralda');
-      if (val === 'carmin') document.body.classList.add('piel-carmin');
-      try {
-        window.localStorage.setItem('jg_piel_v1', val);
-      } catch (e) {}
-    }
-
-    function alternarContraste() {
-      const activo = document.body.classList.toggle('alto-contraste');
-      try {
-        window.localStorage.setItem('jg_contraste_v1', activo ? '1' : '0');
-      } catch (e) {}
-      mostrarToast(activo ? 'Alto contraste activado' : 'Contraste normal');
-    }
-
-    function aplicarApodo() {
-      const input = document.getElementById('inputApodo');
-      const ap = (input ? input.value : '').trim().slice(0, 20);
-      if (!ap) {
-        mostrarToast('Escribe un apodo primero');
-        return;
-      }
-      guardarApodoLocal(ap);
-      mostrarToast('Apodo guardado: ' + ap);
-      if (CODIGO_SALA) {
-        enviarAccion('sincronizar_apodo', {}, false);
-      }
-    }
-
-    function copiarCodigo() {
-      if (!CODIGO_SALA) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(CODIGO_SALA).catch(() => {});
-      }
-      mostrarToast('Código copiado: ' + CODIGO_SALA);
-    }
-
-    function copiarEnlaceSala() {
-      if (!CODIGO_SALA) return;
-      const url = window.location.origin + window.location.pathname + '?sala=' + encodeURIComponent(CODIGO_SALA);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).catch(() => {});
-      }
-      mostrarToast('Enlace de sala copiado');
-    }
-
-    function formatearReloj(seg) {
-      const s = Math.max(0, Number(seg || 0));
-      const m = Math.floor(s / 60);
-      const r = s % 60;
-      return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
-    }
-
-    function aplicarTemaPorJuego(juego) {
-      document.body.classList.remove(
-        'tema-triqui', 'tema-ahorcado', 'tema-ppt',
-        'tema-dados', 'tema-sopa', 'tema-bloques', 'tema-ajedrez'
-      );
-      if (juego) {
-        document.body.classList.add('tema-' + juego);
-      }
-    }
-
-    function calcularFirmaEstado(st) {
-      if (!st) return '';
-      return JSON.stringify({
-        rev: st.rev || 0,
-        j: st.juego,
-        m: st.modo,
-        t: st.turno,
-        qa: st.quien_abre,
-        mk: st.marcas,
-        gan: st.ganador,
-        emp: st.empate,
-        ah: st.ahorcado,
-        ppt: st.ppt,
-        d: st.dados,
-        s: st.sopa,
-        aj: st.ajedrez,
-        ap: st.apuesta,
-      });
-    }
-
-    async function enviarAccion(accion, extra = {}, bloquearRaza = true) {
-      if (!CODIGO_SALA) return null;
-      if (bloquearRaza && PETICION_EN_VUELO) return null;
-      if (bloquearRaza) PETICION_EN_VUELO = true;
-
-      const formData = new URLSearchParams();
-      formData.set('ajax', '1');
-      formData.set('sala', CODIGO_SALA);
-      formData.set('uid', obtenerUid());
-      formData.set('apodo', obtenerApodoGuardado() || 'Jugador');
-      formData.set('accion', accion);
-      for (const [k, v] of Object.entries(extra)) {
-        formData.set(k, String(v));
-      }
-
-      try {
-        const resp = await fetch(window.location.pathname + '?ajax=1&sala=' + encodeURIComponent(CODIGO_SALA), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-          body: formData.toString(),
-          cache: 'no-store',
-        });
-        const data = await resp.json();
-        const dot = document.getElementById('estadoSync');
-        if (dot) {
-          dot.textContent = 'En línea';
-          dot.classList.remove('reconectando');
-        }
-        if (!data || !data.ok) {
-          mostrarError((data && data.error) ? data.error : 'No se pudo completar la acción.');
-          return null;
-        }
-        mostrarError('');
-        if (data.estado) {
-          ESTADO_SALA = data.estado;
-          REV_ACTUAL = Number(data.rev || data.estado.rev || REV_ACTUAL);
-          ULTIMA_FIRMA_ESTADO = calcularFirmaEstado(ESTADO_SALA);
-          renderizarTodo();
-        }
-        if (Array.isArray(data.ranking)) {
-          RANKING_DATOS = data.ranking;
-          renderizarRanking();
-        }
-        return data;
-      } catch (e) {
-        const dot = document.getElementById('estadoSync');
-        if (dot) {
-          dot.textContent = 'Reconectando';
-          dot.classList.add('reconectando');
-        }
-        return null;
-      } finally {
-        if (bloquearRaza) PETICION_EN_VUELO = false;
-      }
-    }
-
-    async function sincronizarAhora(mostrarAviso = false, forzarCompleto = false) {
-      if (!CODIGO_SALA) return;
-      try {
-        const revParam = forzarCompleto ? -1 : REV_ACTUAL;
-        const url = window.location.pathname + '?ajax=1&sala=' + encodeURIComponent(CODIGO_SALA)
-          + '&uid=' + encodeURIComponent(obtenerUid())
-          + '&rev=' + encodeURIComponent(String(revParam));
-        const resp = await fetch(url, { cache: 'no-store' });
-        const data = await resp.json();
-        const dot = document.getElementById('estadoSync');
-        if (dot) {
-          dot.textContent = 'En línea';
-          dot.classList.remove('reconectando');
-        }
-        if (data && data.ok) {
-          if (typeof data.rev === 'number') {
-            REV_ACTUAL = data.rev;
-          }
-          if (!data.sin_cambios && data.estado) {
-            ESTADO_SALA = data.estado;
-            REV_ACTUAL = Number(data.rev || data.estado.rev || REV_ACTUAL);
-            const firma = calcularFirmaEstado(ESTADO_SALA);
-            if (firma !== ULTIMA_FIRMA_ESTADO || forzarCompleto) {
-              ULTIMA_FIRMA_ESTADO = firma;
-              renderizarTodo();
-            } else {
-              actualizarRelojesVisibles();
-            }
-          }
-          if (Array.isArray(data.ranking)) {
-            RANKING_DATOS = data.ranking;
-            renderizarRanking();
-          }
-        }
-        if (mostrarAviso) mostrarToast('Estado sincronizado');
-      } catch (e) {
-        const dot = document.getElementById('estadoSync');
-        if (dot) {
-          dot.textContent = 'Reconectando';
-          dot.classList.add('reconectando');
-        }
-      }
-    }
-
-    function cambiarJuego(juego) {
-      if (juego !== 'sopa') sopaLimpiarSeleccion();
-      if (juego !== 'ajedrez') {
-        AJ_SEL = null;
-        AJ_DESTINOS = [];
-      }
-      enviarAccion('cambiar_juego', { juego });
-    }
-
-    function cambiarModo(modo) {
-      enviarAccion('cambiar_modo', { modo });
-    }
-
-    function cambiarDificultad(dificultad) {
-      enviarAccion('cambiar_dificultad', { dificultad });
-    }
-
-    function jugarCelda(celda) {
-      if (!ESTADO_SALA || ESTADO_SALA.ganador || ESTADO_SALA.empate) return;
-      if ((ESTADO_SALA.marcas && ESTADO_SALA.marcas[celda]) !== '') return;
-
-      const miUid = obtenerUid();
-      const modo = ESTADO_SALA.modo || 'clasico';
-      const turno = ESTADO_SALA.turno === 'J2' ? 'J2' : 'J1';
-
-      if (modo === 'ia') {
-        if (turno !== 'J1') {
-          mostrarToast('Es el turno de la IA');
-          return;
-        }
-      } else {
-        if (turno === 'J1' && ESTADO_SALA.j1_uid && ESTADO_SALA.j1_uid !== miUid) {
-          mostrarToast('Turno bloqueado: le toca a ' + (ESTADO_SALA.triqui_ap1 || 'Jugador 1'));
-          return;
-        }
-        if (turno === 'J2') {
-          if (miUid === ESTADO_SALA.j1_uid && !ESTADO_SALA.j2_uid) {
-            mostrarToast('Bloqueado: no puedes jugar por el puesto de 0 desde el mismo jugador');
-            return;
-          }
-          if (ESTADO_SALA.j2_uid && ESTADO_SALA.j2_uid !== miUid) {
-            mostrarToast('Turno bloqueado: le toca a ' + (ESTADO_SALA.triqui_ap2 || 'Jugador 2'));
-            return;
-          }
-        }
-      }
-
-      const ficha = turno === 'J2' ? '0' : 'X';
-      if (Array.isArray(ESTADO_SALA.marcas) && (modo === 'ia' ? turno === 'J1' : true)) {
-        ESTADO_SALA.marcas[celda] = ficha;
-        ESTADO_SALA.turno = turno === 'J1' ? 'J2' : 'J1';
-        renderizarTriqui();
-      }
-      enviarAccion('jugar_triqui', { celda });
-    }
-
-    function reiniciarTriqui() {
-      enviarAccion('reiniciar_triqui');
-    }
-
-    function liberarTriqui() {
-      enviarAccion('liberar_triqui');
-    }
-
-    function nombreQuienAbre(codigoApertura) {
-      if (!ESTADO_SALA) return 'Jugador 1';
-      const esJ2 = codigoApertura === 'J2';
-      if (ESTADO_SALA.juego === 'ppt') {
-        return esJ2 ? (ESTADO_SALA.ppt?.ap2 || 'Jugador 2') : (ESTADO_SALA.ppt?.ap1 || 'Jugador 1');
-      }
-      if (ESTADO_SALA.juego === 'dados') {
-        return esJ2 ? (ESTADO_SALA.dados?.ap2 || 'Jugador 2') : (ESTADO_SALA.dados?.ap1 || 'Jugador 1');
-      }
-      if (ESTADO_SALA.juego === 'ajedrez') {
-        return esJ2 ? (ESTADO_SALA.ajedrez?.ap2 || 'Jugador 2') : (ESTADO_SALA.ajedrez?.ap1 || 'Jugador 1');
-      }
-      return esJ2 ? (ESTADO_SALA.triqui_ap2 || 'Jugador 2') : (ESTADO_SALA.triqui_ap1 || 'Jugador 1');
-    }
-
-    function actualizarRelojesVisibles() {
-      if (!ESTADO_SALA) return;
-      const rx = document.getElementById('relojTiempoX');
-      const ro = document.getElementById('relojTiempoO');
-      if (rx) rx.textContent = formatearReloj(ESTADO_SALA.reloj_x);
-      if (ro) ro.textContent = formatearReloj(ESTADO_SALA.reloj_o);
-    }
-
-    function renderizarTriqui() {
-      const s = ESTADO_SALA;
-      if (!s) return;
-      let modo = s.modo || 'clasico';
-      if (modo === 'decision') modo = 'clasico';
-      const esIa = modo === 'ia';
-      const dif = s.dificultad || 'dificil';
-      const miUid = obtenerUid();
-
-      const selModo = document.getElementById('selectModo');
-      const selDif = document.getElementById('selectDificultad');
-      const reglaTxt = document.getElementById('textoReglaModo');
-      if (selModo) selModo.value = modo;
-      if (selDif) {
-        selDif.style.display = esIa ? 'inline-block' : 'none';
-        selDif.value = dif;
-      }
-      if (reglaTxt) {
-        reglaTxt.textContent = REGLAS_MODO_JS[modo] || REGLAS_MODO_JS.clasico;
-      }
-
-      const ap1 = s.triqui_ap1 || 'Jugador 1';
-      const ap2 = s.triqui_ap2 || (esIa ? ('IA (' + (dif === 'normal' ? 'Normal' : 'Difícil') + ')') : 'Jugador 2');
-      const rc1 = document.getElementById('rolCard1');
-      const rc2 = document.getElementById('rolCard2');
-      const rn1 = document.getElementById('rolNombre1');
-      const rn2 = document.getElementById('rolNombre2');
-      if (rn1) rn1.textContent = ap1 + ' (X)';
-      if (rn2) rn2.textContent = ap2 + ' (0)';
-      if (rc1) rc1.classList.toggle('activo', s.turno === 'J1' && !s.ganador && !s.empate);
-      if (rc2) rc2.classList.toggle('activo', s.turno === 'J2' && !s.ganador && !s.empate);
-
-      const relojes = document.getElementById('relojesInfinito');
-      if (relojes) relojes.style.display = modo === 'infinito' ? 'grid' : 'none';
-      actualizarRelojesVisibles();
-
-      const lbl1 = document.getElementById('lblScore1');
-      const lbl2 = document.getElementById('lblScore2');
-      const val1 = document.getElementById('valScore1');
-      const val2 = document.getElementById('valScore2');
-      const valEmp = document.getElementById('valEmpates');
-      if (lbl1) lbl1.textContent = ap1 + ' (X)';
-      if (lbl2) lbl2.textContent = ap2 + ' (0)';
-      if (val1) val1.textContent = String(s.puntos_x || 0);
-      if (val2) val2.textContent = String(s.puntos_o || 0);
-      if (valEmp) valEmp.textContent = String(s.empates || 0);
-
-      const aviso = document.getElementById('avisoTurno');
-      const banner = document.getElementById('bannerEstado');
-      const terminado = Boolean(s.ganador || s.empate);
-      if (banner) {
-        if (terminado && s.mensaje_final) {
-          banner.textContent = s.mensaje_final;
-          banner.style.display = 'block';
-        } else {
-          banner.style.display = 'none';
-          banner.textContent = '';
-        }
-      }
-
-      const turnoActual = s.turno === 'J2' ? 'J2' : 'J1';
-      const nomTurno = turnoActual === 'J2' ? ap2 : ap1;
-      const fichaTurno = turnoActual === 'J2' ? '0' : 'X';
-
-      let puedoActuarEnTurno = false;
-      if (!terminado) {
-        if (esIa) {
-          puedoActuarEnTurno = turnoActual === 'J1';
-        } else if (turnoActual === 'J1') {
-          puedoActuarEnTurno = !s.j1_uid || s.j1_uid === miUid;
-        } else {
-          const mismoQueJ1SinJ2 = (miUid === s.j1_uid && !s.j2_uid);
-          puedoActuarEnTurno = !mismoQueJ1SinJ2 && (!s.j2_uid || s.j2_uid === miUid);
-        }
-      }
-
-      if (aviso) {
-        if (terminado) {
-          aviso.textContent = 'Ronda finalizada. Pulsa "Siguiente ronda" para alternar apertura.';
-        } else if (esIa && turnoActual === 'J2') {
-          aviso.textContent = 'Turno de la IA (' + fichaTurno + ')...';
-        } else {
-          aviso.textContent = 'Turno de ' + nomTurno + ' (' + fichaTurno + ')' + (puedoActuarEnTurno ? ' · Tu turno' : ' · Bloqueado (espera a ' + nomTurno + ')');
-        }
-      }
-
-      const lineaSet = new Set(Array.isArray(s.linea) ? s.linea : []);
-      const celdas = document.querySelectorAll('#tableroTriqui .celda-t');
-      celdas.forEach((btn, idx) => {
-        const val = (Array.isArray(s.marcas) ? s.marcas[idx] : '') || '';
-        btn.textContent = val;
-        btn.classList.remove('ficha-x', 'ficha-o', 'ganadora');
-        if (val === 'X') btn.classList.add('ficha-x');
-        if (val === '0') btn.classList.add('ficha-o');
-        if (lineaSet.has(idx)) btn.classList.add('ganadora');
-        btn.disabled = terminado || val !== '' || !puedoActuarEnTurno;
-      });
-
-      if (!terminado && esIa && turnoActual === 'J2') {
-        clearTimeout(renderizarTriqui._iaTimer);
-        renderizarTriqui._iaTimer = setTimeout(() => {
-          if (ESTADO_SALA && ESTADO_SALA.juego === 'triqui' && ESTADO_SALA.modo === 'ia' && ESTADO_SALA.turno === 'J2' && !ESTADO_SALA.ganador && !ESTADO_SALA.empate) {
-            enviarAccion('ia_mover_triqui', {}, false);
-          }
-        }, 280);
-      }
-    }
-
-    const ABECEDARIO_AH = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('');
-    function construirTecladoAhorcado() {
-      const cont = document.getElementById('ahTeclado');
-      if (!cont || cont.childElementCount > 0) return;
-      ABECEDARIO_AH.forEach((let) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'btn-letra';
-        b.dataset.letra = let;
-        b.textContent = let;
-        b.onclick = () => ahorcadoLetra(let);
-        cont.appendChild(b);
-      });
-    }
-
-    function ahorcadoDefinir() {
-      const pInput = document.getElementById('ahPalabraInput');
-      const tInput = document.getElementById('ahPistaInput');
-      const pal = (pInput ? pInput.value : '').trim();
-      const pista = (tInput ? tInput.value : '').trim();
-      if (!pal) {
-        mostrarToast('Escribe una palabra para iniciar');
-        return;
-      }
-      enviarAccion('ahorcado_definir', { palabra: pal, pista }).then((res) => {
-        if (res && res.ok && pInput) {
-          pInput.value = '';
-          if (tInput) tInput.value = '';
-        }
-      });
-    }
-
-    function ahorcadoAleatoria() {
-      enviarAccion('ahorcado_aleatoria');
-    }
-
-    function ahorcadoIaInicia() {
-      enviarAccion('ahorcado_ia_inicia');
-    }
-
-    function ahorcadoLetra(letra) {
-      enviarAccion('ahorcado_letra', { letra });
-    }
-
-    function renderizarAhorcado() {
-      construirTecladoAhorcado();
-      const ah = ESTADO_SALA?.ahorcado || {};
-      const errores = Number(ah.errores || 0);
-      const estado = ah.estado || 'vacio';
-      const letras = Array.isArray(ah.letras) ? ah.letras : [];
-      const display = Array.isArray(ah.display) ? ah.display : [];
-
-      for (let i = 0; i < 6; i++) {
-        const parte = document.getElementById('ahPart' + i);
-        const seg = document.getElementById('ahSeg' + i);
-        if (parte) parte.classList.toggle('visible', i < errores);
-        if (seg) {
-          seg.classList.remove('activa-leve', 'activa-alta');
-          if (i < errores) {
-            seg.classList.add(errores >= 4 ? 'activa-alta' : 'activa-leve');
-          }
-        }
-      }
-
-      const meta = document.getElementById('ahMeta');
-      const pista = document.getElementById('ahPista');
-      const slots = document.getElementById('ahSlots');
-      const resBox = document.getElementById('ahResultado');
-
-      if (meta) {
-        if (estado === 'vacio') {
-          meta.textContent = 'Sin palabra activa. Define una o usa palabra aleatoria / reto IA.';
-        } else {
-          meta.textContent = 'Ronda #' + (ah.ronda || 1) + ' · Fallos: ' + errores + '/6 · Propuesta por ' + (ah.autor || 'Jugador');
-        }
-      }
-      if (pista) {
-        pista.textContent = ah.pista ? ('Pista: ' + ah.pista) : '';
-      }
-      if (slots) {
-        slots.innerHTML = '';
-        if (display.length === 0) {
-          slots.innerHTML = '<span class="muted">Esperando palabra...</span>';
-        } else {
-          display.forEach((ch) => {
-            if (ch === ' ') {
-              const sp = document.createElement('span');
-              sp.className = 'slot-espacio';
-              slots.appendChild(sp);
-            } else {
-              const el = document.createElement('span');
-              el.className = 'slot-let';
-              el.textContent = ch === '_' ? '' : ch;
-              slots.appendChild(el);
-            }
-          });
-        }
-      }
-      if (resBox) {
-        if (estado === 'gano') {
-          resBox.textContent = '¡Palabra descubierta (' + (ah.palabra || '') + ')! Ganó ' + (ah.ganador || 'el equipo') + '.';
-          resBox.style.display = 'block';
-        } else if (estado === 'perdio') {
-          resBox.textContent = 'Se agotaron los 6 intentos. La palabra era: ' + (ah.palabra || '');
-          resBox.style.display = 'block';
-        } else {
-          resBox.style.display = 'none';
-          resBox.textContent = '';
-        }
-      }
-
-      const jugando = estado === 'jugando' && !ah.es_autor;
-      document.querySelectorAll('#ahTeclado .btn-letra').forEach((btn) => {
-        const letBtn = btn.dataset.letra || '';
-        const usada = letras.includes(letBtn);
-        btn.classList.remove('acierto', 'fallo');
-        if (usada) {
-          const acerto = (ah.palabra || '').includes(letBtn);
-          btn.classList.add(acerto ? 'acierto' : 'fallo');
-        }
-        btn.disabled = !jugando || usada;
-      });
-    }
-
-    function pptSetModo(submodo) {
-      enviarAccion('ppt_set_modo', { submodo });
-    }
-
-    function pptElegir(jugada) {
-      enviarAccion('ppt_elegir', { jugada });
-    }
-
-    function pptSiguienteRonda() {
-      enviarAccion('ppt_siguiente_ronda');
-    }
-
-    function pptLimpiar() {
-      enviarAccion('ppt_limpiar');
-    }
-
-    function renderizarPpt() {
-      const ppt = ESTADO_SALA?.ppt || {};
-      const ia = Boolean(ppt.ia_activa);
-      const b1 = document.getElementById('btnPptModo1v1');
-      const b2 = document.getElementById('btnPptModoIa');
-      if (b1) b1.className = ia ? 'btn btn-sec' : 'btn btn-primary';
-      if (b2) b2.className = ia ? 'btn btn-violet' : 'btn btn-sec';
-
-      const lbl1 = document.getElementById('pptLbl1');
-      const lbl2 = document.getElementById('pptLbl2');
-      const v1 = document.getElementById('pptVal1');
-      const v2 = document.getElementById('pptVal2');
-      const ve = document.getElementById('pptValEmp');
-      if (lbl1) lbl1.textContent = ppt.ap1 || 'Jugador 1';
-      if (lbl2) lbl2.textContent = ppt.ap2 || (ia ? 'IA' : 'Jugador 2');
-      if (v1) v1.textContent = String(ppt.p1 || 0);
-      if (v2) v2.textContent = String(ppt.p2 || 0);
-      if (ve) ve.textContent = String(ppt.empates || 0);
-
-      const est = document.getElementById('pptEstado');
-      const res = document.getElementById('pptResultado');
-      const terminado = Boolean(ppt.resultado);
-      if (est) {
-        if (terminado) {
-          est.textContent = 'Ronda ' + (ppt.ronda || 1) + ' resuelta. Pulsa "Siguiente ronda" para rotar apertura.';
-        } else if (ia) {
-          est.textContent = 'Ronda ' + (ppt.ronda || 1) + ' · Vs IA · Elige tu jugada.';
-        } else {
-          const e1 = ppt.j1_eligio ? 'listo' : 'pendiente';
-          const e2 = ppt.j2_eligio ? 'listo' : 'pendiente';
-          est.textContent = 'Ronda ' + (ppt.ronda || 1) + ' · ' + (ppt.ap1 || 'Jugador 1') + ': ' + e1 + ' · ' + (ppt.ap2 || 'Jugador 2') + ': ' + e2;
-        }
-      }
-      if (res) {
-        if (terminado) {
-          res.textContent = ppt.resultado;
-          res.style.display = 'block';
-        } else {
-          res.style.display = 'none';
-          res.textContent = '';
-        }
-      }
-      const yaElegi = (ppt.es_j1 && ppt.j1_eligio) || (ppt.es_j2 && ppt.j2_eligio);
-      document.querySelectorAll('.btn-ppt').forEach((btn) => {
-        btn.disabled = terminado || yaElegi;
-      });
-    }
-
-    const PATRON_DADO = {
-      1: [0,0,0, 0,1,0, 0,0,0],
-      2: [1,0,0, 0,0,0, 0,0,1],
-      3: [1,0,0, 0,1,0, 0,0,1],
-      4: [1,0,1, 0,0,0, 1,0,1],
-      5: [1,0,1, 0,1,0, 1,0,1],
-      6: [1,0,1, 1,0,1, 1,0,1],
-    };
-
-    function dibujarDado(elId, valor) {
-      const el = document.getElementById(elId);
-      if (!el) return;
-      const v = Math.min(6, Math.max(1, Number(valor || 1)));
-      const pat = PATRON_DADO[v] || PATRON_DADO[1];
-      el.innerHTML = pat.map((on) => '<span class="pip' + (on ? '' : ' off') + '"></span>').join('');
-    }
-
-    function dadosSetModo(submodo) {
-      enviarAccion('dados_set_modo', { submodo });
-    }
-
-    function dadosTirar() {
-      enviarAccion('dados_tirar');
-    }
-
-    function dadosSiguienteRonda() {
-      enviarAccion('dados_siguiente_ronda');
-    }
-
-    function dadosLimpiar() {
-      enviarAccion('dados_limpiar');
-    }
-
-    function renderizarDados() {
-      const d = ESTADO_SALA?.dados || {};
-      const ia = Boolean(d.ia_activa);
-      const b1 = document.getElementById('btnDadosModo1v1');
-      const b2 = document.getElementById('btnDadosModoIa');
-      if (b1) b1.className = ia ? 'btn btn-sec' : 'btn btn-primary';
-      if (b2) b2.className = ia ? 'btn btn-ok' : 'btn btn-sec';
-
-      const n1 = d.ap1 || 'Jugador 1';
-      const n2 = d.ap2 || (ia ? 'IA' : 'Jugador 2');
-      const lbl1 = document.getElementById('dadosLbl1');
-      const lbl2 = document.getElementById('dadosLbl2');
-      const nom1 = document.getElementById('dadosNom1');
-      const nom2 = document.getElementById('dadosNom2');
-      const v1 = document.getElementById('dadosVal1');
-      const v2 = document.getElementById('dadosVal2');
-      const ve = document.getElementById('dadosValEmp');
-      if (lbl1) lbl1.textContent = n1;
-      if (lbl2) lbl2.textContent = n2;
-      if (nom1) nom1.textContent = n1;
-      if (nom2) nom2.textContent = n2;
-      if (v1) v1.textContent = String(d.p1 || 0);
-      if (v2) v2.textContent = String(d.p2 || 0);
-      if (ve) ve.textContent = String(d.empates || 0);
-
-      dibujarDado('dado1A', d.d1_a);
-      dibujarDado('dado1B', d.d1_b);
-      dibujarDado('dado2A', d.d2_a);
-      dibujarDado('dado2B', d.d2_b);
-
-      const s1 = document.getElementById('dadosSuma1');
-      const s2 = document.getElementById('dadosSuma2');
-      if (s1) s1.textContent = Number(d.tirada1 || 0) > 0 ? ('Suma: ' + d.tirada1) : 'Suma: —';
-      if (s2) s2.textContent = Number(d.tirada2 || 0) > 0 ? ('Suma: ' + d.tirada2) : 'Suma: —';
-
-      const p1 = document.getElementById('dadosPanel1');
-      const p2 = document.getElementById('dadosPanel2');
-      const terminado = Boolean(d.resultado);
-      if (p1) p1.classList.toggle('turno-ahora', !terminado && d.turno === 'J1');
-      if (p2) p2.classList.toggle('turno-ahora', !terminado && d.turno === 'J2');
-
-      const turnoTxt = document.getElementById('dadosTurnoTxt');
-      if (turnoTxt) {
-        if (terminado) {
-          turnoTxt.textContent = 'Ronda ' + (d.ronda || 1) + ' completa. Pulsa "Siguiente ronda".';
-        } else {
-          const quienTira = d.turno === 'J2' ? n2 : n1;
-          turnoTxt.textContent = 'Ronda ' + (d.ronda || 1) + ' · Le toca tirar a ' + quienTira + '.';
-        }
-      }
-
-      const res = document.getElementById('dadosResultado');
-      if (res) {
-        if (terminado) {
-          res.textContent = d.resultado;
-          res.style.display = 'block';
-        } else {
-          res.style.display = 'none';
-          res.textContent = '';
-        }
-      }
-
-      const btnTirar = document.getElementById('btnTirarDados');
-      if (btnTirar) btnTirar.disabled = terminado || !Boolean(d.puede_tirar);
-    }
-
-    const SOPA_FILAS_JS = <?= json_encode(SOPA_FILAS, JSON_UNESCAPED_UNICODE) ?>;
-    const SOPA_PALABRAS_JS = <?= json_encode(SOPA_PALABRAS, JSON_UNESCAPED_UNICODE) ?>;
-    let SOPA_SELECCION = [];
-    let SOPA_ARRASTRANDO = false;
-
-    function sopaSetModo(submodo) {
-      sopaLimpiarSeleccion();
-      enviarAccion('sopa_set_modo', { submodo });
-    }
-
-    function sopaUnirseTurno() {
-      enviarAccion('sopa_unirse_turno');
-    }
-
-    function sopaPasarTurno() {
-      sopaLimpiarSeleccion();
-      enviarAccion('sopa_pasar_turno');
-    }
-
-    function sopaNuevaRonda() {
-      sopaLimpiarSeleccion();
-      enviarAccion('sopa_nueva_ronda');
-    }
-
-    function sopaLimpiarSeleccion() {
-      SOPA_SELECCION = [];
-      SOPA_ARRASTRANDO = false;
-      pintarSeleccionSopa();
-    }
-
-    function pintarSeleccionSopa() {
-      const keys = new Set(SOPA_SELECCION.map((c) => c.r + ',' + c.c));
-      document.querySelectorAll('#sopaGrid .sopa-celda').forEach((el) => {
-        el.classList.toggle('seleccionada', keys.has(el.dataset.key || ''));
-      });
-    }
-
-    function evaluarSeleccionSopa() {
-      if (SOPA_SELECCION.length < 3) return;
-      const texto = SOPA_SELECCION.map((c) => c.let).join('');
-      const rev = texto.split('').reverse().join('');
-      const encontradas = new Set(ESTADO_SALA?.sopa?.encontradas || []);
-      let match = '';
-      if (SOPA_PALABRAS_JS.includes(texto) && !encontradas.has(texto)) {
-        match = texto;
-      } else if (SOPA_PALABRAS_JS.includes(rev) && !encontradas.has(rev)) {
-        match = rev;
-      }
-      if (match) {
-        SOPA_SELECCION = [];
-        SOPA_ARRASTRANDO = false;
-        pintarSeleccionSopa();
-        pulsoImpactoVisual();
-        mostrarToast('¡Palabra encontrada: ' + match + '!');
-        enviarAccion('sopa_marcar_palabra', { palabra: match });
-      }
-    }
-
-    function manejarClicCeldaSopa(r, c, letVal) {
-      if (ESTADO_SALA?.sopa?.modo === 'multi' && !ESTADO_SALA?.sopa?.es_mi_turno) {
-        mostrarToast('Es el turno de ' + (ESTADO_SALA?.sopa?.turno_apodo || 'otro jugador'));
-        return;
-      }
-      const idx = SOPA_SELECCION.findIndex((item) => item.r === r && item.c === c);
-      if (idx !== -1) {
-        SOPA_SELECCION.splice(idx, 1);
-        pintarSeleccionSopa();
-        return;
-      }
-      SOPA_SELECCION.push({ r, c, let: letVal });
-      pintarSeleccionSopa();
-      evaluarSeleccionSopa();
-    }
-
-    function construirSopaGrid() {
-      const grid = document.getElementById('sopaGrid');
-      if (!grid || grid.childElementCount > 0) return;
-      for (let r = 0; r < SOPA_FILAS_JS.length; r++) {
-        const fila = SOPA_FILAS_JS[r] || '';
-        for (let c = 0; c < fila.length; c++) {
-          const letVal = fila[c];
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'sopa-celda';
-          btn.dataset.key = r + ',' + c;
-          btn.textContent = letVal;
-          btn.addEventListener('pointerdown', (ev) => {
-            ev.preventDefault();
-            if (btn.disabled) return;
-            SOPA_ARRASTRANDO = true;
-            manejarClicCeldaSopa(r, c, letVal);
-          });
-          btn.addEventListener('pointerenter', () => {
-            if (!SOPA_ARRASTRANDO || btn.disabled) return;
-            const existe = SOPA_SELECCION.some((item) => item.r === r && item.c === c);
-            if (!existe) {
-              SOPA_SELECCION.push({ r, c, let: letVal });
-              pintarSeleccionSopa();
-              evaluarSeleccionSopa();
-            }
-          });
-          grid.appendChild(btn);
-        }
-      }
-      window.addEventListener('pointerup', () => {
-        SOPA_ARRASTRANDO = false;
-      });
-    }
-
-    function renderizarSopa() {
-      construirSopaGrid();
-      const sopa = ESTADO_SALA?.sopa || {};
-      const modoMulti = (sopa.modo || 'solo') === 'multi';
-      const esMiTurno = modoMulti ? Boolean(sopa.es_mi_turno) : true;
-      const encontradas = new Set(Array.isArray(sopa.encontradas) ? sopa.encontradas : []);
-
-      const bSolo = document.getElementById('btnSopaSolo');
-      const bMulti = document.getElementById('btnSopaMulti');
-      if (bSolo) bSolo.className = modoMulti ? 'btn btn-sec' : 'btn btn-pink';
-      if (bMulti) bMulti.className = modoMulti ? 'btn btn-pink' : 'btn btn-sec';
-
-      const info = document.getElementById('sopaTurnoInfo');
-      if (info) {
-        if (modoMulti) {
-          info.textContent = 'Por turnos · Le toca a: ' + (sopa.turno_apodo || 'Jugador') + ' · Encontradas: ' + encontradas.size + '/' + SOPA_PALABRAS_JS.length;
-        } else {
-          info.textContent = 'Modo Libre · Encontradas: ' + encontradas.size + '/' + SOPA_PALABRAS_JS.length + ' (se marcan al instante al completarlas).';
-        }
-      }
-
-      document.querySelectorAll('#sopaGrid .sopa-celda').forEach((btn) => {
-        btn.disabled = modoMulti && !esMiTurno;
-      });
-
-      const contPal = document.getElementById('sopaPalabras');
-      if (contPal) {
-        contPal.innerHTML = SOPA_PALABRAS_JS.map((pal) => {
-          const tachada = encontradas.has(pal);
-          return '<span class="sopa-tag' + (tachada ? ' tachada' : '') + '">' + pal + '</span>';
-        }).join('');
-      }
-      pintarSeleccionSopa();
-    }
-
-    const BLOQUES_COLS = 10;
-    const BLOQUES_FILAS = 16;
-    const PIEZAS_BLOQUES = [
-      [[1,1,1,1]],
-      [[1,1],[1,1]],
-      [[0,1,0],[1,1,1]],
-      [[1,0,0],[1,1,1]],
-      [[0,0,1],[1,1,1]],
-      [[0,1,1],[1,1,0]],
-      [[1,1,0],[0,1,1]],
-    ];
-    let BQ_GRID = [];
-    let BQ_PIEZA = null;
-    let BQ_PUNTOS = 0;
-    let BQ_PAUSA = false;
-    let BQ_TIMER = null;
-
-    function crearMatrizBloques() {
-      return Array.from({ length: BLOQUES_FILAS }, () => Array(BLOQUES_COLS).fill(0));
-    }
-
-    function nuevaPiezaBloques() {
-      const idx = Math.floor(Math.random() * PIEZAS_BLOQUES.length);
-      const forma = PIEZAS_BLOQUES[idx].map((f) => [...f]);
-      const color = (idx % 5) + 1;
-      const x = Math.floor((BLOQUES_COLS - forma[0].length) / 2);
-      return { forma, color, x, y: 0 };
-    }
-
-    function colisionBloques(forma, x, y) {
-      for (let r = 0; r < forma.length; r++) {
-        for (let c = 0; c < forma[r].length; c++) {
-          if (!forma[r][c]) continue;
-          const nx = x + c;
-          const ny = y + r;
-          if (nx < 0 || nx >= BLOQUES_COLS || ny >= BLOQUES_FILAS) return true;
-          if (ny >= 0 && BQ_GRID[ny][nx]) return true;
-        }
-      }
-      return false;
-    }
-
-    function fijarPiezaBloques() {
-      if (!BQ_PIEZA) return;
-      for (let r = 0; r < BQ_PIEZA.forma.length; r++) {
-        for (let c = 0; c < BQ_PIEZA.forma[r].length; c++) {
-          if (!BQ_PIEZA.forma[r][c]) continue;
-          const ny = BQ_PIEZA.y + r;
-          const nx = BQ_PIEZA.x + c;
-          if (ny >= 0 && ny < BLOQUES_FILAS && nx >= 0 && nx < BLOQUES_COLS) {
-            BQ_GRID[ny][nx] = BQ_PIEZA.color;
-          }
-        }
-      }
-      let eliminadas = 0;
-      for (let r = BLOQUES_FILAS - 1; r >= 0; r--) {
-        if (BQ_GRID[r].every((cel) => cel > 0)) {
-          BQ_GRID.splice(r, 1);
-          BQ_GRID.unshift(Array(BLOQUES_COLS).fill(0));
-          eliminadas++;
-          r++;
-        }
-      }
-      if (eliminadas > 0) {
-        BQ_PUNTOS += eliminadas * 100;
-        pulsoImpactoVisual();
-        enviarAccion('bloques_linea', { lineas: eliminadas }, false);
-      }
-      BQ_PIEZA = nuevaPiezaBloques();
-      if (colisionBloques(BQ_PIEZA.forma, BQ_PIEZA.x, BQ_PIEZA.y)) {
-        BQ_GRID = crearMatrizBloques();
-        BQ_PIEZA = nuevaPiezaBloques();
-      }
-    }
-
-    function bloquesMover(dx, dy) {
-      if (BQ_PAUSA || !BQ_PIEZA) return;
-      const nx = BQ_PIEZA.x + dx;
-      const ny = BQ_PIEZA.y + dy;
-      if (!colisionBloques(BQ_PIEZA.forma, nx, ny)) {
-        BQ_PIEZA.x = nx;
-        BQ_PIEZA.y = ny;
-        renderizarBloques();
-      } else if (dy > 0) {
-        fijarPiezaBloques();
-        renderizarBloques();
-      }
-    }
-
-    function bloquesRotar() {
-      if (BQ_PAUSA || !BQ_PIEZA) return;
-      const filas = BQ_PIEZA.forma.length;
-      const cols = BQ_PIEZA.forma[0].length;
-      const rotada = Array.from({ length: cols }, (_, c) =>
-        Array.from({ length: filas }, (_, r) => BQ_PIEZA.forma[filas - 1 - r][c])
-      );
-      if (!colisionBloques(rotada, BQ_PIEZA.x, BQ_PIEZA.y)) {
-        BQ_PIEZA.forma = rotada;
-        renderizarBloques();
-      }
-    }
-
-    function bloquesBajarRapido() {
-      if (BQ_PAUSA || !BQ_PIEZA) return;
-      while (!colisionBloques(BQ_PIEZA.forma, BQ_PIEZA.x, BQ_PIEZA.y + 1)) {
-        BQ_PIEZA.y++;
-      }
-      fijarPiezaBloques();
-      renderizarBloques();
-    }
-
-    function bloquesReiniciar() {
-      BQ_GRID = crearMatrizBloques();
-      BQ_PIEZA = nuevaPiezaBloques();
-      BQ_PUNTOS = 0;
-      BQ_PAUSA = false;
-      renderizarBloques();
-    }
-
-    function bloquesPausar() {
-      BQ_PAUSA = !BQ_PAUSA;
-      mostrarToast(BQ_PAUSA ? 'Cascada en pausa' : 'Cascada activa');
-    }
-
-    function renderizarBloques() {
-      const cont = document.getElementById('bloquesTablero');
-      if (!cont) return;
-      if (BQ_GRID.length === 0) BQ_GRID = crearMatrizBloques();
-      if (!BQ_PIEZA) BQ_PIEZA = nuevaPiezaBloques();
-      const temp = BQ_GRID.map((f) => [...f]);
-      for (let r = 0; r < BQ_PIEZA.forma.length; r++) {
-        for (let c = 0; c < BQ_PIEZA.forma[r].length; c++) {
-          if (!BQ_PIEZA.forma[r][c]) continue;
-          const ny = BQ_PIEZA.y + r;
-          const nx = BQ_PIEZA.x + c;
-          if (ny >= 0 && ny < BLOQUES_FILAS && nx >= 0 && nx < BLOQUES_COLS) {
-            temp[ny][nx] = BQ_PIEZA.color;
-          }
-        }
-      }
-      if (cont.childElementCount !== BLOQUES_FILAS * BLOQUES_COLS) {
-        cont.innerHTML = '';
-        for (let i = 0; i < BLOQUES_FILAS * BLOQUES_COLS; i++) {
-          const div = document.createElement('div');
-          div.className = 'bloque-celda';
-          cont.appendChild(div);
-        }
-      }
-      const celdas = cont.children;
-      for (let r = 0; r < BLOQUES_FILAS; r++) {
-        for (let c = 0; c < BLOQUES_COLS; c++) {
-          const idx = r * BLOQUES_COLS + c;
-          const val = temp[r][c];
-          celdas[idx].className = 'bloque-celda' + (val > 0 ? (' c' + val) : '');
-        }
-      }
-      const stats = document.getElementById('bloquesStats');
-      const totalLineas = Number(ESTADO_SALA?.bloques?.lineas || 0);
-      if (stats) {
-        stats.textContent = 'Puntos: ' + BQ_PUNTOS + ' · Líneas en sala: ' + totalLineas + (BQ_PAUSA ? ' · PAUSA' : '');
-      }
-      if (!BQ_TIMER) {
-        BQ_TIMER = setInterval(() => {
-          if (ESTADO_SALA && ESTADO_SALA.juego === 'bloques' && !BQ_PAUSA && !document.hidden) {
-            bloquesMover(0, 1);
-          }
-        }, 620);
-      }
-    }
-
-    const GLIFOS_AJEDREZ = {
-      K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
-      k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟',
-    };
-    let AJ_SEL = null;
-    let AJ_DESTINOS = [];
-
-    function ajEsBlanca(p) { return Boolean(p) && p === p.toUpperCase(); }
-    function ajEsNegra(p) { return Boolean(p) && p === p.toLowerCase(); }
-
-    function ajCaminoLibre(b, r1, c1, r2, c2) {
-      const dr = Math.sign(r2 - r1);
-      const dc = Math.sign(c2 - c1);
-      let r = r1 + dr;
-      let c = c1 + dc;
-      while (r !== r2 || c !== c2) {
-        if (b[r][c]) return false;
-        r += dr;
-        c += dc;
-      }
-      return true;
-    }
-
-    function ajCasillaAtacada(b, tr, tc, bandoAtacante) {
-      const atacBlanco = bandoAtacante === 'W';
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const p = b[r][c] || '';
-          if (!p) continue;
-          if (atacBlanco && !ajEsBlanca(p)) continue;
-          if (!atacBlanco && !ajEsNegra(p)) continue;
-          const tipo = p.toUpperCase();
-          const dr = tr - r;
-          const dc = tc - c;
-          const adr = Math.abs(dr);
-          const adc = Math.abs(dc);
-          if (tipo === 'P') {
-            const dir = atacBlanco ? -1 : 1;
-            if (dr === dir && adc === 1) return true;
-          } else if (tipo === 'N') {
-            if ((adr === 2 && adc === 1) || (adr === 1 && adc === 2)) return true;
-          } else if (tipo === 'B') {
-            if (adr === adc && adr > 0 && ajCaminoLibre(b, r, c, tr, tc)) return true;
-          } else if (tipo === 'R') {
-            if ((dr === 0 || dc === 0) && (adr + adc) > 0 && ajCaminoLibre(b, r, c, tr, tc)) return true;
-          } else if (tipo === 'Q') {
-            if ((dr === 0 || dc === 0 || adr === adc) && (adr + adc) > 0 && ajCaminoLibre(b, r, c, tr, tc)) return true;
-          } else if (tipo === 'K') {
-            if (adr <= 1 && adc <= 1 && (adr + adc) > 0) return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    function ajEncontrarRey(b, bando) {
-      const obj = bando === 'W' ? 'K' : 'k';
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          if (b[r][c] === obj) return { r, c };
-        }
-      }
-      return null;
-    }
-
-    function ajReyEnJaque(b, bando) {
-      const pos = ajEncontrarRey(b, bando);
-      if (!pos) return false;
-      return ajCasillaAtacada(b, pos.r, pos.c, bando === 'W' ? 'B' : 'W');
-    }
-
-    function ajSimularPaso(b, r1, c1, r2, c2) {
-      const copia = b.map((f) => [...f]);
-      const p = copia[r1][c1] || '';
-      const tipo = p.toUpperCase();
-      const blanca = ajEsBlanca(p);
-      copia[r2][c2] = p;
-      copia[r1][c1] = '';
-      if (tipo === 'K' && r1 === r2 && Math.abs(c2 - c1) === 2) {
-        if (c2 === 6) {
-          copia[r1][5] = copia[r1][7];
-          copia[r1][7] = '';
-        } else if (c2 === 2) {
-          copia[r1][3] = copia[r1][0];
-          copia[r1][0] = '';
-        }
-      }
-      if (tipo === 'P') {
-        if (blanca && r2 === 0) copia[r2][c2] = 'Q';
-        if (!blanca && r2 === 7) copia[r2][c2] = 'q';
-      }
-      return copia;
-    }
-
-    function ajMovimientoLegal(b, bando, r1, c1, r2, c2, derechos) {
-      if (r1 === r2 && c1 === c2) return false;
-      const p = b[r1]?.[c1] || '';
-      if (!p) return false;
-      const blanca = ajEsBlanca(p);
-      if ((bando === 'W') !== blanca) return false;
-      const dest = b[r2]?.[c2] || '';
-      if (dest && ajEsBlanca(dest) === blanca) return false;
-      const tipo = p.toUpperCase();
-      const dr = r2 - r1;
-      const dc = c2 - c1;
-      const adr = Math.abs(dr);
-      const adc = Math.abs(dc);
-      let ok = false;
-
-      if (tipo === 'P') {
-        const dir = blanca ? -1 : 1;
-        const inicio = blanca ? 6 : 1;
-        if (dc === 0 && dr === dir && !dest) ok = true;
-        else if (dc === 0 && r1 === inicio && dr === 2 * dir && !dest && !b[r1 + dir][c1]) ok = true;
-        else if (adc === 1 && dr === dir && Boolean(dest)) ok = true;
-      } else if (tipo === 'R') {
-        ok = (dr === 0 || dc === 0) && ajCaminoLibre(b, r1, c1, r2, c2);
-      } else if (tipo === 'B') {
-        ok = adr === adc && ajCaminoLibre(b, r1, c1, r2, c2);
-      } else if (tipo === 'Q') {
-        ok = (dr === 0 || dc === 0 || adr === adc) && ajCaminoLibre(b, r1, c1, r2, c2);
-      } else if (tipo === 'N') {
-        ok = (adr === 2 && adc === 1) || (adr === 1 && adc === 2);
-      } else if (tipo === 'K') {
-        if (adr <= 1 && adc <= 1) ok = true;
-        else if (dr === 0 && adc === 2 && !ajReyEnJaque(b, bando)) {
-          const rival = bando === 'W' ? 'B' : 'W';
-          const der = derechos || {};
-          if (blanca && r1 === 7 && c1 === 4) {
-            if (c2 === 6 && der.WK && !b[7][5] && !b[7][6] && b[7][7] === 'R' && !ajCasillaAtacada(b, 7, 5, rival) && !ajCasillaAtacada(b, 7, 6, rival)) ok = true;
-            if (c2 === 2 && der.WQ && !b[7][1] && !b[7][2] && !b[7][3] && b[7][0] === 'R' && !ajCasillaAtacada(b, 7, 3, rival) && !ajCasillaAtacada(b, 7, 2, rival)) ok = true;
-          } else if (!blanca && r1 === 0 && c1 === 4) {
-            if (c2 === 6 && der.BK && !b[0][5] && !b[0][6] && b[0][7] === 'r' && !ajCasillaAtacada(b, 0, 5, rival) && !ajCasillaAtacada(b, 0, 6, rival)) ok = true;
-            if (c2 === 2 && der.BQ && !b[0][1] && !b[0][2] && !b[0][3] && b[0][0] === 'r' && !ajCasillaAtacada(b, 0, 3, rival) && !ajCasillaAtacada(b, 0, 2, rival)) ok = true;
-          }
-        }
-      }
-      if (!ok) return false;
-      const sig = ajSimularPaso(b, r1, c1, r2, c2);
-      return !ajReyEnJaque(sig, bando);
-    }
-
-    function ajDestinosDe(b, bando, r1, c1, derechos) {
-      const res = [];
-      for (let r2 = 0; r2 < 8; r2++) {
-        for (let c2 = 0; c2 < 8; c2++) {
-          if (ajMovimientoLegal(b, bando, r1, c1, r2, c2, derechos)) {
-            res.push(r2 + ',' + c2);
-          }
-        }
-      }
-      return res;
-    }
-
-    function ajedrezSetModo(submodo) {
-      AJ_SEL = null;
-      AJ_DESTINOS = [];
-      enviarAccion('ajedrez_set_modo', { submodo });
-    }
-
-    function ajedrezReiniciar() {
-      AJ_SEL = null;
-      AJ_DESTINOS = [];
-      enviarAccion('ajedrez_reiniciar');
-    }
-
-    function manejarClicCasillaAjedrez(r, c) {
-      const aj = ESTADO_SALA?.ajedrez;
-      if (!aj || aj.fin_estado) return;
-      if (!aj.puede_mover) {
-        mostrarToast('No es tu turno en Ajedrez');
-        return;
-      }
-      const tab = aj.tablero || [];
-      const turno = aj.turno === 'B' ? 'B' : 'W';
-      const derechos = aj.derechos || {};
-      const p = tab[r]?.[c] || '';
-
-      if (AJ_SEL && AJ_DESTINOS.includes(r + ',' + c)) {
-        const origen = AJ_SEL;
-        AJ_SEL = null;
-        AJ_DESTINOS = [];
-        enviarAccion('ajedrez_movimiento', { r1: origen.r, c1: origen.c, r2: r, c2: c, es_ia: '0' });
-        return;
-      }
-
-      if (p && ((turno === 'W') === ajEsBlanca(p))) {
-        if (AJ_SEL && AJ_SEL.r === r && AJ_SEL.c === c) {
-          AJ_SEL = null;
-          AJ_DESTINOS = [];
-        } else {
-          AJ_SEL = { r, c };
-          AJ_DESTINOS = ajDestinosDe(tab, turno, r, c, derechos);
-        }
-        renderizarAjedrez();
-      } else {
-        AJ_SEL = null;
-        AJ_DESTINOS = [];
-        renderizarAjedrez();
-      }
-    }
-
-    function renderizarAjedrez() {
-      const aj = ESTADO_SALA?.ajedrez || {};
-      const tab = Array.isArray(aj.tablero) ? aj.tablero : [];
-      const turno = aj.turno === 'B' ? 'B' : 'W';
-      const esIa = (aj.modo || '1v1') === 'ia';
-      const puedeMover = Boolean(aj.puede_mover);
-
-      const b1 = document.getElementById('btnAjModo1v1');
-      const b2 = document.getElementById('btnAjModoIa');
-      if (b1) b1.className = esIa ? 'btn btn-sec' : 'btn btn-teal';
-      if (b2) b2.className = esIa ? 'btn btn-violet' : 'btn btn-sec';
-
-      const tTxt = document.getElementById('ajedrezTurnoTxt');
-      const jTxt = document.getElementById('ajedrezJugadores');
-      const jaqueTxt = document.getElementById('ajedrezJaqueTxt');
-      const resTxt = document.getElementById('ajedrezResumen');
-      const bannerFin = document.getElementById('ajedrezBannerFin');
-
-      if (tTxt) {
-        if (aj.fin_estado === 'jaque_mate') {
-          tTxt.textContent = '¡Jaque mate! Ganaron ' + (aj.ganador_bando === 'B' ? 'Negras' : 'Blancas');
-        } else if (aj.fin_estado === 'ahogado') {
-          tTxt.textContent = 'Partida en tablas por ahogado';
-        } else {
-          tTxt.textContent = 'Turno de ' + (turno === 'B' ? 'Negras' : 'Blancas') + (puedeMover ? ' · Tu turno' : ' · Bloqueado');
-        }
-      }
-      if (jTxt) {
-        jTxt.textContent = 'Blancas: ' + (aj.ap1 || 'Jugador 1') + ' · Negras: ' + (aj.ap2 || (esIa ? 'IA' : 'Jugador 2'));
-      }
-      if (jaqueTxt) {
-        if (aj.fin_estado === 'jaque_mate') jaqueTxt.textContent = 'Estado: Jaque mate';
-        else if (aj.fin_estado === 'ahogado') jaqueTxt.textContent = 'Estado: Tablas por ahogado';
-        else if (aj.en_jaque) jaqueTxt.textContent = '¡JAQUE al rey de ' + (aj.en_jaque === 'B' ? 'Negras' : 'Blancas') + '!';
-        else jaqueTxt.textContent = '';
-      }
-      if (resTxt) {
-        resTxt.textContent = 'Movimientos: ' + (aj.movimientos || 0) + ' · Último: ' + (aj.ultimo_txt || '—');
-      }
-      if (bannerFin) {
-        if (aj.fin_estado) {
-          bannerFin.textContent = aj.fin_estado === 'jaque_mate'
-            ? ('¡Jaque mate! Victoria de ' + (aj.ganador_bando === 'B' ? 'Negras' : 'Blancas') + '. Pulsa "Reiniciar partida" para rotar apertura.')
-            : 'Tablas por ahogado. Pulsa "Reiniciar partida" para rotar apertura.';
-          bannerFin.style.display = 'block';
-        } else {
-          bannerFin.style.display = 'none';
-          bannerFin.textContent = '';
-        }
-      }
-
-      const cont = document.getElementById('ajedrezTablero');
-      if (cont && tab.length === 8) {
-        const destSet = new Set(AJ_DESTINOS);
-        const ult = aj.ultimo_mov || null;
-        let reyJaquePos = null;
-        if (aj.en_jaque) {
-          reyJaquePos = ajEncontrarRey(tab, aj.en_jaque);
-        }
-        cont.innerHTML = '';
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            const p = tab[r]?.[c] || '';
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            const esClara = (r + c) % 2 === 0;
-            btn.className = 'casilla-aj ' + (esClara ? 'clara' : 'oscura');
-            if (p) btn.classList.add(ajEsBlanca(p) ? 'pieza-blanca' : 'pieza-negra');
-            if (AJ_SEL && AJ_SEL.r === r && AJ_SEL.c === c) btn.classList.add('seleccionada');
-            if (destSet.has(r + ',' + c)) btn.classList.add('destino-valido');
-            if (ult && ((ult.r1 === r && ult.c1 === c) || (ult.r2 === r && ult.c2 === c))) btn.classList.add('ultimo-mov');
-            if (reyJaquePos && reyJaquePos.r === r && reyJaquePos.c === c) btn.classList.add('en-jaque');
-            if (!aj.fin_estado && !puedeMover) btn.classList.add('bloqueada-turno');
-            btn.textContent = GLIFOS_AJEDREZ[p] || '';
-            btn.onclick = () => manejarClicCasillaAjedrez(r, c);
-            cont.appendChild(btn);
-          }
-        }
-      }
-
-      if (!aj.fin_estado && esIa && turno === aj.bando_ia) {
-        clearTimeout(renderizarAjedrez._iaTimer);
-        renderizarAjedrez._iaTimer = setTimeout(() => {
-          if (ESTADO_SALA && ESTADO_SALA.juego === 'ajedrez' && ESTADO_SALA.ajedrez?.modo === 'ia' && !ESTADO_SALA.ajedrez?.fin_estado && ESTADO_SALA.ajedrez?.turno === ESTADO_SALA.ajedrez?.bando_ia) {
-            enviarAccion('ajedrez_movimiento', { es_ia: '1' }, false);
-          }
-        }, 320);
-      }
-    }
-
-    function guardarApuesta() {
-      const inp = document.getElementById('inputApuesta');
-      const txt = (inp ? inp.value : '').trim().slice(0, 120);
-      enviarAccion('guardar_apuesta', { apuesta: txt });
-    }
-
-    function limpiarApuesta() {
-      const inp = document.getElementById('inputApuesta');
-      if (inp) inp.value = '';
-      enviarAccion('guardar_apuesta', { apuesta: '' });
-    }
-
-    function escaparHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function renderizarRanking() {
-      const ul = document.getElementById('listaRanking');
-      if (!ul) return;
-      const lista = Array.isArray(RANKING_DATOS) ? RANKING_DATOS : [];
-      if (lista.length === 0) {
-        ul.innerHTML = '<li class="hist-item"><span class="muted">Aún no hay puntos esta semana. ¡Juega y suma puntos!</span></li>';
-        return;
-      }
-      ul.innerHTML = lista.map((item, idx) => {
-        const pos = idx + 1;
-        const medalla = pos === 1 ? '🥇' : (pos === 2 ? '🥈' : (pos === 3 ? '🥉' : ('#' + pos)));
-        const topClass = pos <= 3 ? (' top-' + pos) : '';
-        return '<li class="rank-item' + topClass + '">'
-          + '<div class="rank-jugador"><strong>' + medalla + '</strong> <span>' + escaparHtml(item.apodo || 'Jugador') + '</span></div>'
-          + '<div class="rank-metrica"><span class="badge-juego">' + Number(item.victorias || 0) + ' vic</span><span class="rank-pts">' + Number(item.puntos || 0) + ' pts</span></div>'
-          + '</li>';
-      }).join('');
-    }
-
-    function renderizarHistorial() {
-      const ul = document.getElementById('listaHistorial');
-      if (!ul || !ESTADO_SALA) return;
-      const hist = Array.isArray(ESTADO_SALA.historial) ? ESTADO_SALA.historial : [];
-      if (hist.length === 0) {
-        ul.innerHTML = '<li class="hist-item"><span class="muted">Sin actividad todavía.</span></li>';
-        return;
-      }
-      const recientes = hist.slice().reverse().slice(0, 12);
-      ul.innerHTML = recientes.map((linea) => (
-        '<li class="hist-item"><div class="hist-texto"><span>' + escaparHtml(linea) + '</span></div></li>'
-      )).join('');
-    }
-
-    function renderizarTodo() {
-      if (!ESTADO_SALA) return;
-      const juego = ESTADO_SALA.juego || 'triqui';
-      aplicarTemaPorJuego(juego);
-
-      const selJuego = document.getElementById('selectJuego');
-      if (selJuego && selJuego.value !== juego) selJuego.value = juego;
-
-      const tit = document.getElementById('tituloJuego');
-      if (tit) {
-        tit.textContent = 'Sala ' + (ESTADO_SALA.codigo || CODIGO_SALA) + ' · ' + (NOMBRES_JUEGO_JS[juego] || 'Triqui');
-      }
-
-      const paneles = {
-        triqui: 'panelTriqui',
-        ahorcado: 'panelAhorcado',
-        ppt: 'panelPpt',
-        dados: 'panelDados',
-        sopa: 'panelSopa',
-        bloques: 'panelBloques',
-        ajedrez: 'panelAjedrez',
-      };
-      Object.entries(paneles).forEach(([clave, idEl]) => {
-        const el = document.getElementById(idEl);
-        if (el) el.style.display = clave === juego ? 'block' : 'none';
-      });
-
-      const badgeAp = document.getElementById('badgeApertura');
-      if (badgeAp) {
-        const qa = ESTADO_SALA.quien_abre === 'J2' ? 'J2' : 'J1';
-        badgeAp.textContent = 'Abre: ' + nombreQuienAbre(qa);
-      }
-
-      const badgeRacha = document.getElementById('badgeRacha');
-      if (badgeRacha) {
-        const r = ESTADO_SALA.racha || {};
-        if (r.quien && Number(r.num || 0) >= 2) {
-          badgeRacha.textContent = '· Racha: ' + r.quien + ' (' + r.num + ')';
-        } else {
-          badgeRacha.textContent = '';
-        }
-      }
-
-      const placa = document.getElementById('apuestaPlaca');
-      const inpAp = document.getElementById('inputApuesta');
-      const reto = String(ESTADO_SALA.apuesta || '');
-      if (placa) {
-        placa.textContent = reto ? ('Reto activo: ' + reto) : 'Sin reto fijado por ahora.';
-      }
-      if (inpAp && document.activeElement !== inpAp && inpAp.value !== reto) {
-        inpAp.value = reto;
-      }
-
-      renderizarTriqui();
-      renderizarAhorcado();
-      renderizarPpt();
-      renderizarDados();
-      renderizarSopa();
-      renderizarBloques();
-      renderizarAjedrez();
-      renderizarRanking();
-      renderizarHistorial();
-    }
-
-    const ESCENA_VIVA = {
-      modo: 'normal',
-      particulas: [],
-      fauna: [],
-      mariposas: [],
-      sapo: null,
-      iniciado: false,
-    };
-
-    function inicializarEscenaViva() {
-      if (ESCENA_VIVA.iniciado) return;
-      ESCENA_VIVA.iniciado = true;
-      const canvas = document.getElementById('lienzoEscenario');
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.floor(window.innerWidth * dpr);
-        canvas.height = Math.floor(window.innerHeight * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      };
-      resize();
-      window.addEventListener('resize', resize);
-
-      const w = () => window.innerWidth;
-      const h = () => window.innerHeight;
-
-      ESCENA_VIVA.particulas = Array.from({ length: 24 }, () => ({
-        x: Math.random() * w(),
-        y: Math.random() * h(),
-        r: 1.4 + Math.random() * 2.2,
-        vx: (Math.random() - 0.5) * 0.35,
-        vy: -0.15 - Math.random() * 0.3,
-        a: 0.22 + Math.random() * 0.35,
-      }));
-
-      ESCENA_VIVA.fauna = Array.from({ length: 5 }, (_, idx) => ({
-        x: Math.random() * w(),
-        y: 90 + idx * 110,
-        vx: (idx % 2 === 0 ? 1 : -1) * (0.45 + Math.random() * 0.35),
-        fase: Math.random() * Math.PI * 2,
-        tipo: idx % 2 === 0 ? 'ave' : 'luciernaga',
-      }));
-
-      ESCENA_VIVA.mariposas = Array.from({ length: 3 }, (_, idx) => ({
-        x: 120 + idx * 240,
-        y: 140 + idx * 70,
-        vx: 0.65,
-        fase: idx * 1.4,
-        color: idx === 0 ? '#f472b6' : (idx === 1 ? '#38bdf8' : '#facc15'),
-      }));
-
-      ESCENA_VIVA.sapo = {
-        x: Math.max(40, w() - 90),
-        y: h() - 34,
-        vx: -0.9,
-        vy: 0,
-        enSuelo: true,
-        saltoTimer: 65,
-        mirandoIzq: true,
-      };
-
-      const sapitoOverlay = document.getElementById('sapitoInicioOverlay');
-
-      const loop = () => {
-        if (!document.hidden) {
-          ctx.clearRect(0, 0, w(), h());
-          const modo = ESCENA_VIVA.modo;
-          const velEscala = modo === 'apagado' ? 0 : (modo === 'suave' ? 0.35 : 1);
-
-          if (modo !== 'apagado') {
-            ESCENA_VIVA.particulas.forEach((p) => {
-              p.x += p.vx * velEscala;
-              p.y += p.vy * velEscala;
-              if (p.y < -10) p.y = h() + 10;
-              if (p.x < -10) p.x = w() + 10;
-              if (p.x > w() + 10) p.x = -10;
-              ctx.beginPath();
-              ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-              ctx.fillStyle = 'rgba(186, 230, 253, ' + p.a + ')';
-              ctx.fill();
-            });
-
-            ESCENA_VIVA.fauna.forEach((f) => {
-              f.fase += 0.04 * velEscala;
-              f.x += f.vx * velEscala;
-              const py = f.y + Math.sin(f.fase) * 14;
-              if (f.x > w() + 30) f.x = -30;
-              if (f.x < -30) f.x = w() + 30;
-              if (f.tipo === 'ave') {
-                ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
-                ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                const ala = Math.sin(f.fase * 2.2) * 5;
-                ctx.moveTo(f.x - 7, py - ala);
-                ctx.quadraticCurveTo(f.x - 3, py - 4, f.x, py);
-                ctx.quadraticCurveTo(f.x + 3, py - 4, f.x + 7, py - ala);
-                ctx.stroke();
-              } else {
-                const brillo = 0.35 + 0.35 * Math.sin(f.fase * 1.7);
-                ctx.beginPath();
-                ctx.arc(f.x, py, 2.6, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(250, 204, 21, ' + brillo + ')';
-                ctx.fill();
-              }
-            });
-
-            ESCENA_VIVA.mariposas.forEach((m) => {
-              m.fase += 0.08 * velEscala;
-              m.x += m.vx * velEscala;
-              const my = m.y + Math.sin(m.fase * 0.7) * 18;
-              if (m.x > w() + 25) m.x = -25;
-              const aleta = 4 + Math.abs(Math.sin(m.fase * 2.5)) * 5;
-              ctx.fillStyle = m.color;
-              ctx.globalAlpha = 0.55;
-              ctx.beginPath();
-              ctx.ellipse(m.x - aleta * 0.5, my, aleta, 3.2, -0.3, 0, Math.PI * 2);
-              ctx.ellipse(m.x + aleta * 0.5, my, aleta, 3.2, 0.3, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.globalAlpha = 1;
-            });
-
-            const sp = ESCENA_VIVA.sapo;
-            if (sp) {
-              const piso = h() - 22;
-              if (sp.enSuelo) {
-                sp.saltoTimer -= 1 * velEscala;
-                if (sp.saltoTimer <= 0) {
-                  sp.vy = -6.2;
-                  sp.enSuelo = false;
-                  sp.saltoTimer = 75 + Math.random() * 60;
-                }
-              } else {
-                sp.x += sp.vx * velEscala;
-                sp.y += sp.vy * velEscala;
-                sp.vy += 0.34 * velEscala;
-                if (sp.y >= piso) {
-                  sp.y = piso;
-                  sp.vy = 0;
-                  sp.enSuelo = true;
-                }
-                if (sp.x < 24) {
-                  sp.x = 24;
-                  sp.vx = Math.abs(sp.vx);
-                  sp.mirandoIzq = false;
-                } else if (sp.x > w() - 24) {
-                  sp.x = w() - 24;
-                  sp.vx = -Math.abs(sp.vx);
-                  sp.mirandoIzq = true;
-                }
-              }
-
-              ctx.save();
-              ctx.translate(sp.x, sp.y);
-              if (!sp.mirandoIzq) ctx.scale(-1, 1);
-              ctx.fillStyle = 'rgba(34, 197, 94, 0.72)';
-              ctx.beginPath();
-              ctx.ellipse(0, -6, 11, 7, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.beginPath();
-              ctx.arc(-6, -12, 4.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = '#0f172a';
-              ctx.beginPath();
-              ctx.arc(-7.2, -13, 1.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-
-          if (sapitoOverlay) {
-            const mostrarSapito = !CODIGO_SALA && modo !== 'apagado';
-            sapitoOverlay.classList.toggle('visible', mostrarSapito);
-          }
-        }
-        requestAnimationFrame(loop);
-      };
-      requestAnimationFrame(loop);
-    }
-
-    document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') cerrarLightbox();
-      if (!ESTADO_SALA || ESTADO_SALA.juego !== 'bloques') return;
-      const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if (ev.key === 'ArrowLeft') { ev.preventDefault(); bloquesMover(-1, 0); }
-      else if (ev.key === 'ArrowRight') { ev.preventDefault(); bloquesMover(1, 0); }
-      else if (ev.key === 'ArrowDown') { ev.preventDefault(); bloquesMover(0, 1); }
-      else if (ev.key === 'ArrowUp' || ev.key === 'w' || ev.key === 'W') { ev.preventDefault(); bloquesRotar(); }
-      else if (ev.key === ' ') { ev.preventDefault(); bloquesBajarRapido(); }
+    self.addEventListener('install', (event) => {
+      self.skipWaiting();
     });
 
-    (function init() {
-      obtenerUid();
-      const apGuardado = obtenerApodoGuardado();
-      const inpAp = document.getElementById('inputApodo');
-      if (inpAp && apGuardado) inpAp.value = apGuardado;
+    self.addEventListener('activate', (event) => {
+      event.waitUntil(self.clients.claim());
+    });
 
-      try {
-        const amb = window.localStorage.getItem('jg_ambiente_v1');
-        const selAmb = document.getElementById('selectMovBichos');
-        if (amb && selAmb && ['normal', 'suave', 'apagado'].includes(amb)) {
-          selAmb.value = amb;
-          ESCENA_VIVA.modo = amb;
-        }
-        const piel = window.localStorage.getItem('jg_piel_v1');
-        const selPiel = document.getElementById('selectPielVisual');
-        if (piel && selPiel && ['defecto', 'esmeralda', 'carmin'].includes(piel)) {
-          selPiel.value = piel;
-          aplicarPielVisual();
-        }
-        const cont = window.localStorage.getItem('jg_contraste_v1');
-        if (cont === '1') {
-          document.body.classList.add('alto-contraste');
-        }
-      } catch (e) {}
-
-      actualizarOpcionModoInicio();
-      inicializarEscenaViva();
-
-      if (CODIGO_SALA && ESTADO_SALA) {
-        ULTIMA_FIRMA_ESTADO = calcularFirmaEstado(ESTADO_SALA);
-        renderizarTodo();
-        setInterval(() => {
-          if (!document.hidden && !PETICION_EN_VUELO) {
-            sincronizarAhora(false, false);
-          }
-        }, 1800);
-      } else {
-        renderizarRanking();
+    self.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'HEARTBEAT_TICK') {
+        pingOrigin();
       }
+    });
+
+    setInterval(pingOrigin, PING_INTERVAL_MS);
+  </script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================================
+       * 1. SISTEMA ANTI-SUSPENSIÓN DE RENDER (DOBLE CAPA: WEB WORKER + SERVICE WORKER + BEACON)
+       * ========================================================================= */
+      const KEEP_ALIVE_CONFIG = {
+        healthEndpoints: ['/health', '/api/ping', '/'],
+        intervalMs: 4 * 60 * 1000 // Cada 4 minutos exactos (Render suspende tras 15 min)
+      };
+
+      const serverDot = document.getElementById('server-dot');
+      const serverStatusText = document.getElementById('server-status-text');
+
+      function setConnectionState(online) {
+        if (online) {
+          serverDot.classList.remove('reconnecting');
+          serverStatusText.textContent = 'En línea';
+        } else {
+          serverDot.classList.add('reconnecting');
+          serverStatusText.textContent = 'Despertando servidor...';
+        }
+      }
+
+      async function sendKeepAlivePulse(source = 'worker') {
+        const timestamp = Date.now();
+        let awake = false;
+
+        for (const endpoint of KEEP_ALIVE_CONFIG.healthEndpoints) {
+          try {
+            const response = await fetch(`${endpoint}?keepalive=${source}&t=${timestamp}`, {
+              method: 'GET',
+              cache: 'no-store',
+              keepalive: true,
+              headers: { 'X-Keep-Alive': 'true' }
+            });
+            if (response.ok || response.status < 500) {
+              awake = true;
+              break;
+            }
+          } catch (_) {
+            // Probar siguiente ruta disponible
+          }
+        }
+
+        // Respaldo con sendBeacon por si el navegador restringe fetch en segundo plano
+        if (!awake && navigator.sendBeacon) {
+          try {
+            navigator.sendBeacon(`/health?beacon=1&t=${timestamp}`);
+          } catch (_) {}
+        }
+
+        setConnectionState(awake);
+      }
+
+      // Capa A: Web Worker dedicado (no sufre throttling agresivo de setInterval en pestañas inactivas)
+      function initKeepAliveWorker() {
+        try {
+          const workerBlob = new Blob([`
+            setInterval(() => {
+              self.postMessage('TICK');
+            }, ${KEEP_ALIVE_CONFIG.intervalMs});
+          `], { type: 'application/javascript' });
+
+          const workerUrl = URL.createObjectURL(workerBlob);
+          const worker = new Worker(workerUrl);
+          worker.onmessage = () => {
+            sendKeepAlivePulse('webworker');
+          };
+        } catch (_) {
+          // Respaldo estándar si el entorno bloquea Blob Workers
+          setInterval(() => sendKeepAlivePulse('fallback'), KEEP_ALIVE_CONFIG.intervalMs);
+        }
+      }
+
+      // Capa B: Registro de Service Worker si el origen lo permite
+      function initKeepAliveServiceWorker() {
+        if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+          try {
+            const swSource = document.getElementById('keepalive-sw-code').textContent;
+            const swBlob = new Blob([swSource], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(() => {});
+          } catch (_) {}
+        }
+      }
+
+      // Pulso inmediato al cargar y cada vez que el usuario vuelve a enfocar la pestaña
+      sendKeepAlivePulse('boot');
+      initKeepAliveWorker();
+      initKeepAliveServiceWorker();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          sendKeepAlivePulse('visibility');
+          syncChannelViews(false);
+        }
+      });
+
+      /* =========================================================================
+       * 2. CONTADOR DE VISTAS DEL CANAL: VISTAS DEL DÍA Y VISTAS DEL MES (REINICIO MENSUAL A 0)
+       * ========================================================================= */
+      const VIEWS_STORAGE_KEY = 'suite_unificada_channel_views_v3';
+      const SESSION_HIT_KEY = 'suite_unificada_session_counted_v3';
+
+      const viewsDayEl = document.getElementById('views-day');
+      const viewsMonthEl = document.getElementById('views-month');
+
+      function getCalendarKeys() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return {
+          dayKey: `${year}-${month}-${day}`,
+          monthKey: `${year}-${month}` // Cambia automáticamente el día 1 de cada mes
+        };
+      }
+
+      function animateCounter(element, targetValue) {
+        const startValue = parseInt(element.textContent.replace(/\D/g, ''), 10) || 0;
+        const target = Math.max(0, Number(targetValue) || 0);
+        if (startValue === target) {
+          element.textContent = target.toLocaleString('es-CO');
+          return;
+        }
+        const duration = 450;
+        const startTime = performance.now();
+
+        function step(now) {
+          const progress = Math.min((now - startTime) / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const current = Math.round(startValue + (target - startValue) * eased);
+          element.textContent = current.toLocaleString('es-CO');
+          if (progress < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }
+
+      async function syncChannelViews(countNewVisit = true) {
+        const { dayKey, monthKey } = getCalendarKeys();
+        let state = {
+          dayKey,
+          monthKey,
+          dayCount: 0,
+          monthCount: 0
+        };
+
+        try {
+          const saved = JSON.parse(localStorage.getItem(VIEWS_STORAGE_KEY) || 'null');
+          if (saved && typeof saved === 'object') {
+            state = { ...state, ...saved };
+          }
+        } catch (_) {}
+
+        // Reinicio automático a 0 si cambió el día o si inició un nuevo mes
+        if (state.monthKey !== monthKey) {
+          state.monthKey = monthKey;
+          state.monthCount = 0;
+          state.dayKey = dayKey;
+          state.dayCount = 0;
+        } else if (state.dayKey !== dayKey) {
+          state.dayKey = dayKey;
+          state.dayCount = 0;
+        }
+
+        // Registrar visita única por sesión (evita inflar números al recargar cada segundo, pero suma cada nueva entrada)
+        const alreadyCountedThisSession = sessionStorage.getItem(SESSION_HIT_KEY) === dayKey;
+        if (countNewVisit && !alreadyCountedThisSession) {
+          state.dayCount += 1;
+          state.monthCount += 1;
+          sessionStorage.setItem(SESSION_HIT_KEY, dayKey);
+        }
+
+        // Intentar sincronizar con el backend de Render si existe endpoint /api/views
+        try {
+          const res = await fetch('/api/views', {
+            method: countNewVisit && !alreadyCountedThisSession ? 'POST' : 'GET',
+            headers: { 'Content-Type': 'application/json' },
+            body: countNewVisit && !alreadyCountedThisSession
+              ? JSON.stringify({ dayKey, monthKey })
+              : undefined
+          });
+          if (res.ok) {
+            const serverData = await res.json();
+            if (typeof serverData.dayViews === 'number' && typeof serverData.monthViews === 'number') {
+              // Asegurar que si el servidor reporta mes distinto, prevalezca el reinicio mensual
+              if (!serverData.monthKey || serverData.monthKey === monthKey) {
+                state.dayCount = Math.max(state.dayCount, serverData.dayViews);
+                state.monthCount = Math.max(state.monthCount, serverData.monthViews);
+              }
+            }
+          }
+        } catch (_) {
+          // Si el backend no tiene ruta /api/views aún, funciona 100% con persistencia local + reinicio mensual exacto
+        }
+
+        try {
+          localStorage.setItem(VIEWS_STORAGE_KEY, JSON.stringify(state));
+        } catch (_) {}
+
+        animateCounter(viewsDayEl, state.dayCount);
+        animateCounter(viewsMonthEl, state.monthCount);
+      }
+
+      syncChannelViews(true);
+
+      // Verificar cada minuto si dio medianoche o cambio de mes con la página abierta
+      setInterval(() => {
+        const { dayKey, monthKey } = getCalendarKeys();
+        try {
+          const saved = JSON.parse(localStorage.getItem(VIEWS_STORAGE_KEY) || 'null');
+          if (saved && (saved.dayKey !== dayKey || saved.monthKey !== monthKey)) {
+            sessionStorage.removeItem(SESSION_HIT_KEY);
+            syncChannelViews(true);
+          }
+        } catch (_) {}
+      }, 60000);
+
+      /* =========================================================================
+       * 3. ECOSISTEMA DEL FONDO (SAPO CAZADOR QUE SE MUEVE Y COME BICHITOS)
+       *    Nota: No existe ningún otro sapo estático en tarjetas ni esquinas.
+       * ========================================================================= */
+      const canvas = document.getElementById('ecosystem-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let width = (canvas.width = window.innerWidth);
+      let height = (canvas.height = window.innerHeight);
+
+      window.addEventListener('resize', () => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      });
+
+      const bugs = [];
+      const MAX_BUGS = 14;
+
+      function spawnBug() {
+        return {
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 1.6,
+          vy: (Math.random() - 0.5) * 1.6,
+          radius: 2.5 + Math.random() * 2,
+          wingPhase: Math.random() * Math.PI * 2,
+          hue: Math.random() > 0.4 ? '#fde047' : '#38bdf8'
+        };
+      }
+
+      for (let i = 0; i < MAX_BUGS; i++) {
+        bugs.push(spawnBug());
+      }
+
+      const frog = {
+        x: width * 0.25,
+        y: height * 0.75,
+        targetX: width * 0.5,
+        targetY: height * 0.5,
+        angle: 0,
+        hopPhase: 0,
+        tongueProgress: 0,
+        tongueTarget: null,
+        cooldown: 0
+      };
+
+      function updateEcosystem() {
+        // Actualizar bichitos
+        for (let i = 0; i < bugs.length; i++) {
+          const b = bugs[i];
+          b.wingPhase += 0.35;
+          b.vx += (Math.random() - 0.5) * 0.18;
+          b.vy += (Math.random() - 0.5) * 0.18;
+          const speed = Math.hypot(b.vx, b.vy);
+          if (speed > 2.1) {
+            b.vx = (b.vx / speed) * 2.1;
+            b.vy = (b.vy / speed) * 2.1;
+          }
+          b.x += b.vx;
+          b.y += b.vy;
+
+          if (b.x < 20) { b.x = 20; b.vx *= -1; }
+          if (b.x > width - 20) { b.x = width - 20; b.vx *= -1; }
+          if (b.y < 20) { b.y = 20; b.vy *= -1; }
+          if (b.y > height - 20) { b.y = height - 20; b.vy *= -1; }
+        }
+
+        // Buscar el bicho más cercano para el sapo cazador
+        let nearestIndex = -1;
+        let nearestDist = Infinity;
+        for (let i = 0; i < bugs.length; i++) {
+          const d = Math.hypot(bugs[i].x - frog.x, bugs[i].y - frog.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestIndex = i;
+          }
+        }
+
+        if (nearestIndex !== -1) {
+          const targetBug = bugs[nearestIndex];
+          const dx = targetBug.x - frog.x;
+          const dy = targetBug.y - frog.y;
+          frog.angle = Math.atan2(dy, dx);
+
+          if (nearestDist > 95) {
+            frog.hopPhase += 0.08;
+            const hopBoost = Math.max(0.4, Math.sin(frog.hopPhase) * 2.2);
+            frog.x += Math.cos(frog.angle) * hopBoost;
+            frog.y += Math.sin(frog.angle) * hopBoost;
+          } else if (frog.cooldown <= 0 && frog.tongueProgress === 0) {
+            frog.tongueTarget = { x: targetBug.x, y: targetBug.y, index: nearestIndex };
+            frog.tongueProgress = 0.01;
+          }
+        }
+
+        if (frog.cooldown > 0) frog.cooldown--;
+
+        // Animación de lengua retráctil
+        if (frog.tongueProgress > 0 && frog.tongueTarget) {
+          frog.tongueProgress += 0.16;
+          if (frog.tongueProgress >= 1) {
+            // Comer bicho y reponer otro en el ecosistema
+            if (bugs[frog.tongueTarget.index]) {
+              bugs.splice(frog.tongueTarget.index, 1);
+              bugs.push(spawnBug());
+            }
+            frog.tongueProgress = 0;
+            frog.tongueTarget = null;
+            frog.cooldown = 35;
+          }
+        }
+      }
+
+      function drawEcosystem() {
+        ctx.clearRect(0, 0, width, height);
+
+        // Dibujar bichitos luminosos
+        for (const b of bugs) {
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.fillStyle = b.hue;
+          ctx.shadowColor = b.hue;
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Alitas
+          const wingOffset = Math.sin(b.wingPhase) * 4;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(-2, -wingOffset, 3, 1.5, 0.4, 0, Math.PI * 2);
+          ctx.ellipse(-2, wingOffset, 3, 1.5, -0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Dibujar lengua si está cazando
+        if (frog.tongueProgress > 0 && frog.tongueTarget) {
+          const reach = Math.sin(frog.tongueProgress * Math.PI);
+          const tx = frog.x + (frog.tongueTarget.x - frog.x) * reach;
+          const ty = frog.y + (frog.tongueTarget.y - frog.y) * reach;
+
+          ctx.save();
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 3.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(frog.x, frog.y);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Dibujar sapo móvil del fondo (sutil y semi-translúcido para no estorbar la lectura)
+        ctx.save();
+        ctx.translate(frog.x, frog.y);
+        ctx.rotate(frog.angle);
+        ctx.globalAlpha = 0.42;
+
+        // Patas traseras
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.ellipse(-8, -11, 7, 4, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(-8, 11, 7, 4, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cuerpo
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ojos
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(9, -6, 3.6, 0, Math.PI * 2);
+        ctx.arc(9, 6, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#090e1a';
+        ctx.beginPath();
+        ctx.arc(10, -6, 1.8, 0, Math.PI * 2);
+        ctx.arc(10, 6, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function ecosystemLoop() {
+        updateEcosystem();
+        drawEcosystem();
+        requestAnimationFrame(ecosystemLoop);
+      }
+      ecosystemLoop();
+
+      /* =========================================================================
+       * 4. SOPA DE LETRAS INFINITA (12 PALABRAS DISTINTAS EN CADA SIGUIENTE RONDA)
+       * ========================================================================= */
+      // Banco masivo de 264 palabras (22 rondas únicas de 12 palabras sin repetir + generador procedural infinito)
+      const MASTER_WORD_POOL = [
+        // Bloque 1
+        'ALGORITMO', 'SERVIDOR', 'GALAXIA', 'ENERGIA', 'QUANTUM', 'ORBITA', 'ESTRATEGA', 'VICTORIA', 'HORIZONTE', 'TITANIO', 'CASCADA', 'RELAMPAGO',
+        // Bloque 2
+        'DRACORITH', 'ACACIAS', 'PETROLEO', 'INGENIERIA', 'CALCULO', 'MATRIZ', 'SISTEMA', 'MEMORIA', 'CODIGO', 'PROYECTO', 'IMPULSO', 'VORTICE',
+        // Bloque 3
+        'MONTAÑA', 'OCEANO', 'VOLCAN', 'DESIERTO', 'GLACIAR', 'BOSQUE', 'SELVA', 'CAÑON', 'ISLA', 'ARRECIFE', 'CUMBRE', 'VALLE',
+        // Bloque 4
+        'HALCON', 'JAGUAR', 'LOBO', 'CONDOR', 'PANTERA', 'COBRA', 'TIBURON', 'FENIX', 'DRAGON', 'TIGRE', 'BUHO', 'LINCE',
+        // Bloque 5
+        'CARBONO', 'OXIGENO', 'HIDROGENO', 'HELIO', 'LITIO', 'SILICIO', 'COBALTO', 'PLATINO', 'CROMO', 'NIQUEL', 'URANIO', 'PLASMA',
+        // Bloque 6
+        'SATELITE', 'COHETE', 'NEBULOSA', 'ECLIPSE', 'COMETA', 'ASTEROIDE', 'METEORO', 'GRAVEDAD', 'COSMOS', 'QUASAR', 'PULSAR', 'SOLSTICIO',
+        // Bloque 7
+        'BRUJULA', 'ANCLA', 'TIMON', 'VELERO', 'FAROLA', 'PUERTO', 'MAREA', 'OLEAJE', 'BRISA', 'HURACAN', 'TORMENTA', 'TRUENO',
+        // Bloque 8
+        'AJEDREZ', 'TORNEO', 'CAMPEON', 'DESAFIO', 'TABLERO', 'ESCUDO', 'ESPADA', 'CORONA', 'LEYENDA', 'CRONICA', 'ENIGMA', 'LABERINTO',
+        // Bloque 9
+        'DIAMANTE', 'ESMERALDA', 'ZAFIRO', 'RUBI', 'CUARZO', 'OBSIDIANA', 'AMBAR', 'TOPACIO', 'JADE', 'PERLA', 'CRISTAL', 'MINERAL',
+        // Bloque 10
+        'CIRCUITO', 'BATERIA', 'TURBINA', 'REACTOR', 'MOTOR', 'SENSOR', 'ANTENA', 'SATELITAL', 'FIBRA', 'NUCLEO', 'VECTOR', 'TENSOR',
+        // Bloque 11
+        'FILOSOFIA', 'LOGICA', 'RAZON', 'VERDAD', 'ESENCIA', 'MATERIA', 'TIEMPO', 'ESPACIO', 'INFINITO', 'VACIO', 'ATOMO', 'FOTON',
+        // Bloque 12
+        'COLOMBIA', 'LLANURA', 'CORDILLERA', 'RIO', 'LAGUNA', 'ESTERO', 'PALMA', 'CEIBA', 'ORQUIDEA', 'CAFE', 'CACAO', 'PLATANO',
+        // Bloque 13
+        'GUITARRA', 'TAMBOR', 'PIANO', 'VIOLIN', 'FLAUTA', 'MELODIA', 'ARMONIA', 'RITMO', 'COMPAS', 'SINFONIA', 'ACORDE', 'VERSO',
+        // Bloque 14
+        'PIRAMIDE', 'TEMPLO', 'MURALLA', 'CASTILLO', 'FORTALEZA', 'OBELISCO', 'COLISEO', 'ACUEDUCTO', 'PUENTE', 'TORRE', 'CUPULA', 'ARCO',
+        // Bloque 15
+        'INVIERNO', 'VERANO', 'OTOÑO', 'PRIMAVERA', 'AURORA', 'CREPUSCULO', 'ALBA', 'OCASO', 'ZENIT', 'NADIR', 'EQUINOCCIO', 'CLIMA',
+        // Bloque 16
+        'VELOCIDAD', 'POTENCIA', 'FUERZA', 'PRESION', 'DENSIDAD', 'MASA', 'VOLUMEN', 'ENTROPIA', 'INERCIA', 'FRICCION', 'TORQUE', 'IMPACTO',
+        // Bloque 17
+        'ARCHIVO', 'CONSOLA', 'TERMINAL', 'TECLADO', 'PANTALLA', 'PROCESO', 'ENLACE', 'PAQUETE', 'DOMINIO', 'PUERTO', 'NUBE', 'RED',
+        // Bloque 18
+        'ESTRELLA', 'PLANETA', 'LUNA', 'SOL', 'ORION', 'ANDROMEDA', 'SIRIO', 'VEGA', 'CENTAURO', 'PEGASO', 'FENIX', 'HIDRA',
+        // Bloque 19
+        'ACERO', 'BRONCE', 'COBRE', 'HIERRO', 'PLATA', 'ORO', 'ESTAÑO', 'ZINC', 'ALUMINIO', 'MAGNESIO', 'TUNGSTENO', 'MERCURIO',
+        // Bloque 20
+        'CAMINO', 'SENDERO', 'RUTA', 'DESTINO', 'MAPA', 'CUMBRE', 'NORTE', 'SUR', 'ESTE', 'OESTE', 'COORDENADA', 'ALTITUD'
+      ];
+
+      // Cola barajada sin repetición hasta agotar todo el banco completo
+      let unusedWordQueue = [];
+      let wsRoundNumber = 1;
+      let wsGridSize = 14;
+      let wsGrid = [];
+      let wsTargetWords = [];
+      let wsFoundWords = new Set();
+      let wsFoundCells = new Set();
+      let wsSelectionStart = null;
+      let wsCurrentSelection = [];
+
+      function refillAndShuffleQueue() {
+        const uniqueClean = Array.from(new Set(
+          MASTER_WORD_POOL
+            .map(w => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-ZÑ]/g, ''))
+            .filter(w => w.length >= 3 && w.length <= wsGridSize)
+        ));
+        // Algoritmo Fisher-Yates para barajar aleatoriamente
+        for (let i = uniqueClean.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [uniqueClean[i], uniqueClean[j]] = [uniqueClean[j], uniqueClean[i]];
+        }
+        unusedWordQueue = uniqueClean;
+      }
+
+      function drawNextTwelveDistinctWords() {
+        const picked = [];
+        const pickedSet = new Set();
+
+        while (picked.length < 12) {
+          if (unusedWordQueue.length === 0) {
+            refillAndShuffleQueue();
+          }
+          const candidate = unusedWordQueue.pop();
+          if (candidate && !pickedSet.has(candidate)) {
+            pickedSet.add(candidate);
+            picked.push(candidate);
+          }
+        }
+        return picked;
+      }
+
+      function generateWordSearchBoard() {
+        wsFoundWords.clear();
+        wsFoundCells.clear();
+        wsSelectionStart = null;
+        wsCurrentSelection = [];
+        wsTargetWords = drawNextTwelveDistinctWords();
+
+        wsGrid = Array.from({ length: wsGridSize }, () => Array(wsGridSize).fill(''));
+
+        const directions = [
+          [0, 1],   // Horizontal derecha
+          [1, 0],   // Vertical abajo
+          [1, 1],   // Diagonal abajo-derecha
+          [-1, 1],  // Diagonal arriba-derecha
+          [0, -1],  // Horizontal izquierda
+          [-1, 0]   // Vertical arriba
+        ];
+
+        // Ordenar de mayor a menor longitud para garantizar colocación sin colisiones
+        const sortedForPlacement = [...wsTargetWords].sort((a, b) => b.length - a.length);
+
+        for (const word of sortedForPlacement) {
+          let placed = false;
+          for (let attempt = 0; attempt < 250 && !placed; attempt++) {
+            const [dr, dc] = directions[Math.floor(Math.random() * directions.length)];
+            const startR = Math.floor(Math.random() * wsGridSize);
+            const startC = Math.floor(Math.random() * wsGridSize);
+            const endR = startR + dr * (word.length - 1);
+            const endC = startC + dc * (word.length - 1);
+
+            if (endR < 0 || endR >= wsGridSize || endC < 0 || endC >= wsGridSize) continue;
+
+            let canPlace = true;
+            for (let k = 0; k < word.length; k++) {
+              const r = startR + dr * k;
+              const c = startC + dc * k;
+              const existing = wsGrid[r][c];
+              if (existing !== '' && existing !== word[k]) {
+                canPlace = false;
+                break;
+              }
+            }
+
+            if (canPlace) {
+              for (let k = 0; k < word.length; k++) {
+                const r = startR + dr * k;
+                const c = startC + dc * k;
+                wsGrid[r][c] = word[k];
+              }
+              placed = true;
+            }
+          }
+        }
+
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        for (let r = 0; r < wsGridSize; r++) {
+          for (let c = 0; c < wsGridSize; c++) {
+            if (wsGrid[r][c] === '') {
+              wsGrid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+            }
+          }
+        }
+      }
+
+      function getLineCells(r1, c1, r2, c2) {
+        const dr = r2 - r1;
+        const dc = c2 - c1;
+        const steps = Math.max(Math.abs(dr), Math.abs(dc));
+        if (steps === 0) return [{ r: r1, c: c1 }];
+        if (dr !== 0 && dc !== 0 && Math.abs(dr) !== Math.abs(dc)) return [];
+
+        const stepR = dr === 0 ? 0 : dr / Math.abs(dr);
+        const stepC = dc === 0 ? 0 : dc / Math.abs(dc);
+        const cells = [];
+        for (let i = 0; i <= steps; i++) {
+          cells.push({ r: r1 + stepR * i, c: c1 + stepC * i });
+        }
+        return cells;
+      }
+
+      function renderWordSearch() {
+        const stage = document.getElementById('game-stage');
+        const statusEl = document.getElementById('arena-status');
+        statusEl.textContent = `Ronda #${wsRoundNumber} — Encuentra las 12 palabras ocultas (${wsFoundWords.size}/12).`;
+
+        stage.innerHTML = `
+          <div class="wordsearch-layout">
+            <div class="ws-grid" id="ws-grid"></div>
+            <aside class="ws-sidebar">
+              <div class="ws-meta">
+                <strong>Ronda #${wsRoundNumber}</strong>
+                <span>${wsFoundWords.size} / 12 halladas</span>
+              </div>
+              <ul class="ws-word-list" id="ws-word-list"></ul>
+              <button type="button" class="btn btn-amber" id="btn-next-ws-round">
+                Siguiente ronda (12 palabras nuevas)
+              </button>
+            </aside>
+          </div>
+        `;
+
+        const gridEl = document.getElementById('ws-grid');
+        const listEl = document.getElementById('ws-word-list');
+
+        for (let r = 0; r < wsGridSize; r++) {
+          for (let c = 0; c < wsGridSize; c++) {
+            const cell = document.createElement('div');
+            cell.className = 'ws-cell';
+            cell.textContent = wsGrid[r][c];
+            cell.dataset.r = r;
+            cell.dataset.c = c;
+            const key = `${r},${c}`;
+            if (wsFoundCells.has(key)) cell.classList.add('found');
+            gridEl.appendChild(cell);
+          }
+        }
+
+        wsTargetWords.forEach((word) => {
+          const li = document.createElement('li');
+          li.className = 'ws-word-item' + (wsFoundWords.has(word) ? ' found' : '');
+          li.textContent = word;
+          listEl.appendChild(li);
+        });
+
+        function updateSelectionHighlight() {
+          const selectedKeys = new Set(wsCurrentSelection.map(p => `${p.r},${p.c}`));
+          gridEl.querySelectorAll('.ws-cell').forEach((el) => {
+            const key = `${el.dataset.r},${el.dataset.c}`;
+            el.classList.toggle('selected', selectedKeys.has(key));
+          });
+        }
+
+        function evaluateSelection() {
+          if (wsCurrentSelection.length < 2) return;
+          const forward = wsCurrentSelection.map(p => wsGrid[p.r][p.c]).join('');
+          const backward = forward.split('').reverse().join('');
+          const matchedWord = wsTargetWords.find(w => !wsFoundWords.has(w) && (w === forward || w === backward));
+
+          if (matchedWord) {
+            wsFoundWords.add(matchedWord);
+            wsCurrentSelection.forEach(p => wsFoundCells.add(`${p.r},${p.c}`));
+            renderWordSearch();
+            if (wsFoundWords.size === wsTargetWords.length) {
+              statusEl.textContent = `¡Ronda #${wsRoundNumber} completada! Pulsa "Siguiente ronda" para otras 12 palabras nuevas.`;
+            }
+          }
+        }
+
+        gridEl.addEventListener('pointerdown', (e) => {
+          const cell = e.target.closest('.ws-cell');
+          if (!cell) return;
+          wsSelectionStart = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) };
+          wsCurrentSelection = [wsSelectionStart];
+          updateSelectionHighlight();
+        });
+
+        gridEl.addEventListener('pointermove', (e) => {
+          if (!wsSelectionStart) return;
+          const target = document.elementFromPoint(e.clientX, e.clientY);
+          const cell = target ? target.closest('.ws-cell') : null;
+          if (!cell) return;
+          const line = getLineCells(wsSelectionStart.r, wsSelectionStart.c, Number(cell.dataset.r), Number(cell.dataset.c));
+          if (line.length > 0) {
+            wsCurrentSelection = line;
+            updateSelectionHighlight();
+          }
+        });
+
+        window.addEventListener('pointerup', () => {
+          if (!wsSelectionStart) return;
+          evaluateSelection();
+          wsSelectionStart = null;
+          wsCurrentSelection = [];
+          updateSelectionHighlight();
+        }, { once: false });
+
+        document.getElementById('btn-next-ws-round').addEventListener('click', () => {
+          wsRoundNumber += 1;
+          generateWordSearchBoard();
+          renderWordSearch();
+        });
+      }
+
+      /* =========================================================================
+       * 5. JUEGOS CLÁSICOS (TRIQUI, CONECTA 4, MEMORIA) Y CONTROL DE SALAS
+       * ========================================================================= */
+      const gameSelect = document.getElementById('game-select');
+      const modeSelect = document.getElementById('mode-select');
+      const arenaTitleEl = document.getElementById('arena-game-title');
+      const arenaStatusEl = document.getElementById('arena-status');
+      const activeRoomBadge = document.getElementById('active-room-badge');
+      const gameStage = document.getElementById('game-stage');
+
+      let currentRoomCode = 'SALA LOCAL';
+
+      // --- Triqui ---
+      let triquiBoard = Array(9).fill('');
+      let triquiTurn = 'X';
+      let triquiOver = false;
+
+      function checkTriquiWinner(b) {
+        const lines = [
+          [0,1,2],[3,4,5],[6,7,8],
+          [0,3,6],[1,4,7],[2,5,8],
+          [0,4,8],[2,4,6]
+        ];
+        for (const [a, c, d] of lines) {
+          if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+        }
+        return b.includes('') ? null : 'EMPATE';
+      }
+
+      function renderTriqui() {
+        gameStage.innerHTML = '<div class="triqui-board" id="triqui-board"></div>';
+        const boardEl = document.getElementById('triqui-board');
+
+        triquiBoard.forEach((mark, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'triqui-cell' + (mark === 'X' ? ' x-mark' : mark === 'O' ? ' o-mark' : '');
+          btn.textContent = mark;
+          btn.disabled = triquiOver || mark !== '';
+          btn.addEventListener('click', () => handleTriquiMove(idx));
+          boardEl.appendChild(btn);
+        });
+      }
+
+      function handleTriquiMove(idx) {
+        if (triquiOver || triquiBoard[idx] !== '') return;
+        triquiBoard[idx] = triquiTurn;
+        const result = checkTriquiWinner(triquiBoard);
+
+        if (result) {
+          triquiOver = true;
+          arenaStatusEl.textContent = result === 'EMPATE' ? '¡Empate cerrado!' : `¡Ganador: Jugador ${result}!`;
+          renderTriqui();
+          return;
+        }
+
+        triquiTurn = triquiTurn === 'X' ? 'O' : 'X';
+        arenaStatusEl.textContent = `Turno de ${triquiTurn}.`;
+        renderTriqui();
+
+        if (modeSelect.value === 'ai' && triquiTurn === 'O' && !triquiOver) {
+          setTimeout(() => {
+            const empty = triquiBoard.map((v, i) => v === '' ? i : -1).filter(i => i !== -1);
+            if (empty.length > 0) {
+              const choice = empty[Math.floor(Math.random() * empty.length)];
+              handleTriquiMove(choice);
+            }
+          }, 320);
+        }
+      }
+
+      // --- Conecta 4 ---
+      let c4Grid = Array.from({ length: 6 }, () => Array(7).fill(0));
+      let c4Turn = 1;
+      let c4Over = false;
+
+      function checkC4Win(p) {
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 7; c++) {
+            if (c + 3 < 7 && c4Grid[r][c] === p && c4Grid[r][c+1] === p && c4Grid[r][c+2] === p && c4Grid[r][c+3] === p) return true;
+            if (r + 3 < 6 && c4Grid[r][c] === p && c4Grid[r+1][c] === p && c4Grid[r+2][c] === p && c4Grid[r+3][c] === p) return true;
+            if (r + 3 < 6 && c + 3 < 7 && c4Grid[r][c] === p && c4Grid[r+1][c+1] === p && c4Grid[r+2][c+2] === p && c4Grid[r+3][c+3] === p) return true;
+            if (r - 3 >= 0 && c + 3 < 7 && c4Grid[r][c] === p && c4Grid[r-1][c+1] === p && c4Grid[r-2][c+2] === p && c4Grid[r-3][c+3] === p) return true;
+          }
+        }
+        return false;
+      }
+
+      function renderConecta4() {
+        gameStage.innerHTML = '<div class="c4-board" id="c4-board"></div>';
+        const boardEl = document.getElementById('c4-board');
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 7; c++) {
+            const cell = document.createElement('div');
+            const val = c4Grid[r][c];
+            cell.className = 'c4-cell' + (val === 1 ? ' p1' : val === 2 ? ' p2' : '');
+            cell.addEventListener('click', () => dropC4Disc(c));
+            boardEl.appendChild(cell);
+          }
+        }
+      }
+
+      function dropC4Disc(col) {
+        if (c4Over) return;
+        for (let r = 5; r >= 0; r--) {
+          if (c4Grid[r][col] === 0) {
+            c4Grid[r][col] = c4Turn;
+            if (checkC4Win(c4Turn)) {
+              c4Over = true;
+              arenaStatusEl.textContent = `¡Jugador ${c4Turn === 1 ? 'Rojo' : 'Dorado'} gana la partida!`;
+              renderConecta4();
+              return;
+            }
+            c4Turn = c4Turn === 1 ? 2 : 1;
+            arenaStatusEl.textContent = `Turno del Jugador ${c4Turn === 1 ? 'Rojo' : 'Dorado'}.`;
+            renderConecta4();
+
+            if (modeSelect.value === 'ai' && c4Turn === 2 && !c4Over) {
+              setTimeout(() => {
+                const validCols = [0,1,2,3,4,5,6].filter(c => c4Grid[0][c] === 0);
+                if (validCols.length > 0) {
+                  dropC4Disc(validCols[Math.floor(Math.random() * validCols.length)]);
+                }
+              }, 350);
+            }
+            return;
+          }
+        }
+      }
+
+      // --- Memoria Rápida ---
+      let memCards = [];
+      let memFlipped = [];
+      let memLock = false;
+
+      function initMemory() {
+        const symbols = ['⚡', '🔥', '🛡️', '👑', '🎯', '🚀', '💎', '🐉'];
+        memCards = [...symbols, ...symbols]
+          .sort(() => Math.random() - 0.5)
+          .map((symbol, idx) => ({ id: idx, symbol, flipped: false, matched: false }));
+        memFlipped = [];
+        memLock = false;
+      }
+
+      function renderMemory() {
+        gameStage.innerHTML = '<div class="memory-grid" id="memory-grid"></div>';
+        const gridEl = document.getElementById('memory-grid');
+        memCards.forEach((card) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'memory-card' + (card.flipped ? ' flipped' : '') + (card.matched ? ' matched' : '');
+          btn.textContent = card.flipped || card.matched ? card.symbol : '?';
+          btn.addEventListener('click', () => flipMemoryCard(card.id));
+          gridEl.appendChild(btn);
+        });
+      }
+
+      function flipMemoryCard(id) {
+        if (memLock) return;
+        const card = memCards[id];
+        if (!card || card.flipped || card.matched) return;
+
+        card.flipped = true;
+        memFlipped.push(card);
+        renderMemory();
+
+        if (memFlipped.length === 2) {
+          memLock = true;
+          const [first, second] = memFlipped;
+          if (first.symbol === second.symbol) {
+            first.matched = true;
+            second.matched = true;
+            memFlipped = [];
+            memLock = false;
+            renderMemory();
+            if (memCards.every(c => c.matched)) {
+              arenaStatusEl.textContent = '¡Tablero completado! Todos los pares encontrados.';
+            }
+          } else {
+            setTimeout(() => {
+              first.flipped = false;
+              second.flipped = false;
+              memFlipped = [];
+              memLock = false;
+              renderMemory();
+            }, 650);
+          }
+        }
+      }
+
+      function resetActiveGame() {
+        const game = gameSelect.value;
+        const gameLabel = gameSelect.options[gameSelect.selectedIndex].text;
+        const modeLabel = modeSelect.options[modeSelect.selectedIndex].text;
+        arenaTitleEl.textContent = `${gameLabel} — ${modeLabel}`;
+
+        if (game === 'triqui') {
+          triquiBoard = Array(9).fill('');
+          triquiTurn = 'X';
+          triquiOver = false;
+          arenaStatusEl.textContent = 'Turno de X. Selecciona una casilla para comenzar.';
+          renderTriqui();
+        } else if (game === 'conecta4') {
+          c4Grid = Array.from({ length: 6 }, () => Array(7).fill(0));
+          c4Turn = 1;
+          c4Over = false;
+          arenaStatusEl.textContent = 'Turno del Jugador Rojo. Elige una columna.';
+          renderConecta4();
+        } else if (game === 'memoria') {
+          initMemory();
+          arenaStatusEl.textContent = 'Encuentra las 8 parejas en el menor número de intentos.';
+          renderMemory();
+        } else if (game === 'sopa') {
+          generateWordSearchBoard();
+          renderWordSearch();
+        }
+      }
+
+      gameSelect.addEventListener('change', resetActiveGame);
+      modeSelect.addEventListener('change', resetActiveGame);
+      document.getElementById('btn-reset-game').addEventListener('click', resetActiveGame);
+
+      document.getElementById('btn-create-room').addEventListener('click', () => {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        currentRoomCode = `SALA ${code}`;
+        activeRoomBadge.textContent = currentRoomCode;
+        resetActiveGame();
+        arenaStatusEl.textContent = `Sala ${code} creada y lista para jugar.`;
+      });
+
+      document.getElementById('btn-join-room').addEventListener('click', () => {
+        const raw = document.getElementById('room-code-input').value.trim().toUpperCase();
+        if (!raw) return;
+        currentRoomCode = `SALA ${raw}`;
+        activeRoomBadge.textContent = currentRoomCode;
+        resetActiveGame();
+        arenaStatusEl.textContent = `Conectado a la sala ${raw}.`;
+      });
+
+      /* =========================================================================
+       * 6. COMERCIOS Y PROYECTOS DESTACADOS (CARGA LIMPIA DESDE JSON O RESPALDO)
+       * ========================================================================= */
+      const DEFAULT_PARTNERS = [
+        {
+          nombre: 'Dracorith y Kyzor Store',
+          categoria: 'sports y ropa',
+          url: 'https://www.tiktok.com/@kyzor.store',
+          imagen: ''
+        }
+      ];
+
+      async function loadPartners() {
+        const container = document.getElementById('partners-container');
+        let list = DEFAULT_PARTNERS;
+
+        try {
+          const res = await fetch('/comercios.json?t=' + Date.now(), { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data) && data.length > 0) {
+              list = data;
+            }
+          }
+        } catch (_) {}
+
+        container.innerHTML = '';
+        list.forEach((item) => {
+          const card = document.createElement('article');
+          card.className = 'partner-card';
+
+          const mediaHtml = item.imagen
+            ? `<div class="partner-media"><img src="${item.imagen}" alt="${item.nombre}" loading="lazy" /></div>`
+            : '';
+
+          card.innerHTML = `
+            <div class="partner-info">
+              <h3>${item.nombre || 'Aliado Comercial'}</h3>
+              <p>${item.categoria || 'Comercio destacado'}</p>
+              <a href="${item.url || '#'}" target="_blank" rel="noopener noreferrer" class="btn btn-amber">
+                Visitar enlace
+              </a>
+            </div>
+            ${mediaHtml}
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      loadPartners();
+      resetActiveGame();
     })();
   </script>
 </body>
